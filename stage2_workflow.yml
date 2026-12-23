@@ -1,0 +1,452 @@
+{
+ "app": {
+  "name": "Stage1 ログが1つか（Rasa）",
+  "mode": "workflow",
+  "icon": "🧾",
+  "icon_type": "emoji",
+  "icon_background": "#E0F2FE",
+  "use_icon_as_answer_icon": false,
+  "description": "チーム14 Stage1。log-rasa（正規表現だけの Rasa）で、ログか演習問題かを判定し、セッションに分ける。v1 と同じ出力。"
+ },
+ "dependencies": [],
+ "kind": "app",
+ "version": "0.3.1",
+ "workflow": {
+  "conversation_variables": [],
+  "environment_variables": [],
+  "features": {
+   "file_upload": {
+    "enabled": false
+   },
+   "opening_statement": "",
+   "retriever_resource": {
+    "enabled": false
+   },
+   "sensitive_word_avoidance": {
+    "enabled": false
+   },
+   "speech_to_text": {
+    "enabled": false
+   },
+   "suggested_questions": [],
+   "suggested_questions_after_answer": {
+    "enabled": false
+   },
+   "text_to_speech": {
+    "enabled": false,
+    "language": "",
+    "voice": ""
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "start",
+     "type": "custom",
+     "data": {
+      "selected": false,
+      "desc": "",
+      "type": "start",
+      "title": "開始",
+      "variables": [
+       {
+        "variable": "log_text",
+        "label": "ログ",
+        "type": "paragraph",
+        "required": true,
+        "max_length": 20000,
+        "options": [],
+        "placeholder": "",
+        "default": "",
+        "hint": ""
+       }
+      ]
+     },
+     "position": {
+      "x": 80,
+      "y": 280
+     },
+     "positionAbsolute": {
+      "x": 80,
+      "y": 280
+     },
+     "targetPosition": "left",
+     "sourcePosition": "right",
+     "width": 244,
+     "height": 90,
+     "selected": false
+    },
+    {
+     "id": "escape",
+     "type": "custom",
+     "data": {
+      "selected": false,
+      "desc": "",
+      "type": "code",
+      "title": "コード（JSON 用にエスケープする）",
+      "code_language": "python3",
+      "code": "# Dify の「コード」ノード: コード（JSON 用にエスケープする）\n#\n# 貼り付けたログには改行・\" ・ \\ が入るため、そのまま HTTP リクエストの\n# JSON ボディに差し込むと JSON が壊れることがある。ここで JSON の文字列にしておく。\n#\n# 先頭に \"#\" の1行を付ける。Rasa は / で始まる文（/home/... のようなパス）を\n# 「/intent名」の命令として扱い、正規表現を1つも使わなくなるため。\n# 付けた行は、次の stage1.py が取り除く（2つのファイルの PREFIX は同じにする）。\n#\n# 入力変数:  text       … 開始ノードの log_text\n# 出力変数:  json_text  (String) … 前後の \" も含んだ JSON の文字列\n#\n# HTTP リクエスト（Rasa）のボディ（JSON）は次のようにする（json_text の前後に \" を付けない）:\n#   {\"text\": {{json_text}}}\nimport json\n\nPREFIX = \"#\\n\"\n\n\ndef main(text: str) -> dict:\n    return {\"json_text\": json.dumps(PREFIX + (text or \"\"), ensure_ascii=False)}\n",
+      "variables": [
+       {
+        "variable": "text",
+        "value_selector": [
+         "start",
+         "log_text"
+        ],
+        "value_type": "string"
+       }
+      ],
+      "outputs": {
+       "json_text": {
+        "type": "string",
+        "children": null
+       }
+      }
+     },
+     "position": {
+      "x": 380,
+      "y": 280
+     },
+     "positionAbsolute": {
+      "x": 380,
+      "y": 280
+     },
+     "targetPosition": "left",
+     "sourcePosition": "right",
+     "width": 244,
+     "height": 90,
+     "selected": false
+    },
+    {
+     "id": "rasa",
+     "type": "custom",
+     "data": {
+      "selected": false,
+      "desc": "",
+      "type": "http-request",
+      "title": "HTTP リクエスト（log-rasa）",
+      "variables": [],
+      "method": "post",
+      "url": "http://log-rasa:5005/model/parse",
+      "authorization": {
+       "type": "no-auth",
+       "config": null
+      },
+      "headers": "",
+      "params": "",
+      "body": {
+       "type": "json",
+       "data": [
+        {
+         "id": "key-value-1",
+         "type": "text",
+         "key": "",
+         "value": "{\"text\": {{#escape.json_text#}}}"
+        }
+       ]
+      },
+      "ssl_verify": true,
+      "timeout": {
+       "max_connect_timeout": 0,
+       "max_read_timeout": 0,
+       "max_write_timeout": 0
+      },
+      "retry_config": {
+       "retry_enabled": false,
+       "max_retries": 1,
+       "retry_interval": 100
+      }
+     },
+     "position": {
+      "x": 680,
+      "y": 280
+     },
+     "positionAbsolute": {
+      "x": 680,
+      "y": 280
+     },
+     "targetPosition": "left",
+     "sourcePosition": "right",
+     "width": 244,
+     "height": 90,
+     "selected": false
+    },
+    {
+     "id": "stage1",
+     "type": "custom",
+     "data": {
+      "selected": false,
+      "desc": "",
+      "type": "code",
+      "title": "Stage1: ログが1つか?（Rasa のルールベース）",
+      "code_language": "python3",
+      "code": "# Dify の「コード」ノード: Stage1: ログが1つか?（Rasa のルールベース）\n#\n# HTTP リクエスト（log-rasa）の答えを読み、チームの v1（reference/v1_stage1.py）と同じ4つの値を出す。\n#   ログか演習問題か … Rasa が見つけた log_marker・question_marker の有無で、v1 と同じ条件で決める\n#   セッションの分割 … Rasa が見つけた session_sep の位置で切る\n#\n# 入力変数:  body   … 「HTTP リクエスト（log-rasa）」の body（String）\n# 出力変数:  is_question      (String)        … \"yes\" / \"no\"\n#           refusal_message  (String)        … is_question が \"yes\" のときだけ案内文\n#           session_count    (Number)\n#           sessions         (Array[String])\nimport json\n\nPREFIX = \"#\\n\"  # escape_text.py が先頭に付けた行（同じものにする）\n\nREFUSAL_MESSAGE = (\n    \"この入力は演習の課題文そのものに見えます。この Bot は第1～8回の演習の\"\n    \"ログ（コマンド履歴や Rasa/Dify ボットとのやりとり）を worksheet に書き写す手伝いを\"\n    \"するものであり、課題の答えを直接出すことはしません。\\n\"\n    \"演習を実際にやったときのログ（コマンド実行履歴や、ボットとの会話の記録）を\"\n    \"貼り付けてください。\"\n)\n\n\ndef main(body: str) -> dict:\n    data = json.loads(body)\n    # Rasa は前後の空白を消した文字を返し、entity の位置はその文字で数える\n    raw = data.get(\"text\") or \"\"\n    if raw.startswith(PREFIX):\n        raw, shift = raw[len(PREFIX):], len(PREFIX)\n    elif raw == PREFIX.strip():  # 空白だけのログのときは、付けた行の改行まで消される\n        raw, shift = \"\", len(raw)\n    else:\n        raise ValueError(\"Rasa の答えが、escape_text.py の付けた行で始まっていません。ノードのつなぎ方を確かめてください。\")\n\n    # v1 と同じく、前後の空白を除いた部分（text）だけを見る\n    text = raw.strip()\n    lead = len(raw) - len(raw.lstrip())\n    inside = (lead, lead + len(text))\n\n    spans = {\"log_marker\": [], \"question_marker\": [], \"session_sep\": []}\n    for e in data.get(\"entities\") or []:\n        name = e.get(\"entity\")\n        if name in spans:\n            spans[name].append((e[\"start\"] - shift, e[\"end\"] - shift))\n\n    def found(name):\n        return any(inside[0] <= s and e <= inside[1] for s, e in spans[name])\n\n    has_log_marker = found(\"log_marker\")\n    has_question_marker = found(\"question_marker\")\n    ends_like_question = text.rstrip().endswith((\"?\", \"？\"))\n    looks_like_question = (not has_log_marker) and (has_question_marker or (len(text) < 200 and ends_like_question))\n\n    # 区切りの行の位置で切る（重なった一致は使わない）\n    parts, pos = [], 0\n    for s, e in sorted(spans[\"session_sep\"]):\n        if s < pos:\n            continue\n        parts.append(raw[pos:s])\n        pos = e\n    parts.append(raw[pos:])\n    sessions = [p.strip() for p in parts if p.strip()]\n    if not sessions:\n        sessions = [text] if text else [\"\"]\n\n    return {\n        \"is_question\": \"yes\" if looks_like_question else \"no\",\n        \"refusal_message\": REFUSAL_MESSAGE if looks_like_question else \"\",\n        \"session_count\": len(sessions),\n        \"sessions\": sessions,\n    }\n",
+      "variables": [
+       {
+        "variable": "body",
+        "value_selector": [
+         "rasa",
+         "body"
+        ],
+        "value_type": "string"
+       }
+      ],
+      "outputs": {
+       "is_question": {
+        "type": "string",
+        "children": null
+       },
+       "refusal_message": {
+        "type": "string",
+        "children": null
+       },
+       "session_count": {
+        "type": "number",
+        "children": null
+       },
+       "sessions": {
+        "type": "array[string]",
+        "children": null
+       }
+      }
+     },
+     "position": {
+      "x": 980,
+      "y": 280
+     },
+     "positionAbsolute": {
+      "x": 980,
+      "y": 280
+     },
+     "targetPosition": "left",
+     "sourcePosition": "right",
+     "width": 244,
+     "height": 90,
+     "selected": false
+    },
+    {
+     "id": "check",
+     "type": "custom",
+     "data": {
+      "selected": false,
+      "desc": "",
+      "type": "if-else",
+      "title": "ログとして妥当か？",
+      "isInIteration": false,
+      "isInLoop": false,
+      "cases": [
+       {
+        "case_id": "is_question",
+        "logical_operator": "and",
+        "conditions": [
+         {
+          "id": "c_is_question",
+          "varType": "string",
+          "variable_selector": [
+           "stage1",
+           "is_question"
+          ],
+          "comparison_operator": "is",
+          "value": "yes"
+         }
+        ]
+       }
+      ]
+     },
+     "position": {
+      "x": 1280,
+      "y": 280
+     },
+     "positionAbsolute": {
+      "x": 1280,
+      "y": 280
+     },
+     "targetPosition": "left",
+     "sourcePosition": "right",
+     "width": 244,
+     "height": 90,
+     "selected": false
+    },
+    {
+     "id": "end_refusal",
+     "type": "custom",
+     "data": {
+      "selected": false,
+      "desc": "",
+      "type": "end",
+      "title": "終了（演習問題なので断る）",
+      "outputs": [
+       {
+        "variable": "result",
+        "value_selector": [
+         "stage1",
+         "refusal_message"
+        ],
+        "value_type": "string"
+       }
+      ]
+     },
+     "position": {
+      "x": 1580,
+      "y": 280
+     },
+     "positionAbsolute": {
+      "x": 1580,
+      "y": 280
+     },
+     "targetPosition": "left",
+     "sourcePosition": "right",
+     "width": 244,
+     "height": 90,
+     "selected": false
+    },
+    {
+     "id": "end_stage1",
+     "type": "custom",
+     "data": {
+      "selected": false,
+      "desc": "",
+      "type": "end",
+      "title": "終了（Stage1 の結果。ここを Stage2 につなぎ替える）",
+      "outputs": [
+       {
+        "variable": "is_question",
+        "value_selector": [
+         "stage1",
+         "is_question"
+        ],
+        "value_type": "string"
+       },
+       {
+        "variable": "session_count",
+        "value_selector": [
+         "stage1",
+         "session_count"
+        ],
+        "value_type": "number"
+       },
+       {
+        "variable": "sessions",
+        "value_selector": [
+         "stage1",
+         "sessions"
+        ],
+        "value_type": "array[string]"
+       }
+      ]
+     },
+     "position": {
+      "x": 1580,
+      "y": 440
+     },
+     "positionAbsolute": {
+      "x": 1580,
+      "y": 440
+     },
+     "targetPosition": "left",
+     "sourcePosition": "right",
+     "width": 244,
+     "height": 90,
+     "selected": false
+    }
+   ],
+   "edges": [
+    {
+     "id": "start-source-escape-target",
+     "type": "custom",
+     "source": "start",
+     "sourceHandle": "source",
+     "target": "escape",
+     "targetHandle": "target",
+     "zIndex": 0,
+     "data": {
+      "sourceType": "start",
+      "targetType": "code",
+      "isInIteration": false,
+      "isInLoop": false
+     }
+    },
+    {
+     "id": "escape-source-rasa-target",
+     "type": "custom",
+     "source": "escape",
+     "sourceHandle": "source",
+     "target": "rasa",
+     "targetHandle": "target",
+     "zIndex": 0,
+     "data": {
+      "sourceType": "code",
+      "targetType": "http-request",
+      "isInIteration": false,
+      "isInLoop": false
+     }
+    },
+    {
+     "id": "rasa-source-stage1-target",
+     "type": "custom",
+     "source": "rasa",
+     "sourceHandle": "source",
+     "target": "stage1",
+     "targetHandle": "target",
+     "zIndex": 0,
+     "data": {
+      "sourceType": "http-request",
+      "targetType": "code",
+      "isInIteration": false,
+      "isInLoop": false
+     }
+    },
+    {
+     "id": "stage1-source-check-target",
+     "type": "custom",
+     "source": "stage1",
+     "sourceHandle": "source",
+     "target": "check",
+     "targetHandle": "target",
+     "zIndex": 0,
+     "data": {
+      "sourceType": "code",
+      "targetType": "if-else",
+      "isInIteration": false,
+      "isInLoop": false
+     }
+    },
+    {
+     "id": "check-is_question-end_refusal-target",
+     "type": "custom",
+     "source": "check",
+     "sourceHandle": "is_question",
+     "target": "end_refusal",
+     "targetHandle": "target",
+     "zIndex": 0,
+     "data": {
+      "sourceType": "if-else",
+      "targetType": "end",
+      "isInIteration": false,
+      "isInLoop": false
+     }
+    },
+    {
+     "id": "check-false-end_stage1-target",
+     "type": "custom",
+     "source": "check",
+     "sourceHandle": "false",
+     "target": "end_stage1",
+     "targetHandle": "target",
+     "zIndex": 0,
+     "data": {
+      "sourceType": "if-else",
+      "targetType": "end",
+      "isInIteration": false,
+      "isInLoop": false
+     }
+    }
+   ],
+   "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 0.7
+   }
+  }
+ }
+}
