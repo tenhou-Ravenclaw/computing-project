@@ -1,0 +1,538 @@
+app:
+  description: ''
+  icon: 📝
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: workflow
+  name: MD_Last_Check
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      allowed_file_extensions:
+      - .JPG
+      - .JPEG
+      - .PNG
+      - .GIF
+      - .WEBP
+      - .SVG
+      allowed_file_types:
+      - image
+      allowed_file_upload_methods:
+      - local_file
+      - remote_url
+      enabled: false
+      fileUploadConfig:
+        attachment_image_file_size_limit: 2
+        audio_file_size_limit: 50
+        batch_count_limit: 5
+        file_size_limit: 15
+        file_upload_limit: 20
+        image_file_batch_limit: 10
+        image_file_size_limit: 10
+        knowledge_file_size_limit: 15
+        single_chunk_attachment_limit: 10
+        skill_file_size_limit: 50
+        video_file_size_limit: 100
+        workflow_file_upload_limit: 10
+      image:
+        enabled: false
+        number_limits: 3
+        transfer_methods:
+        - local_file
+        - remote_url
+      number_limits: 3
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: code
+      id: 1800000000001-source-1800000000002-target
+      source: '1800000000001'
+      sourceHandle: source
+      target: '1800000000002'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: if-else
+      id: 1800000000002-source-1800000000003-target
+      source: '1800000000002'
+      sourceHandle: source
+      target: '1800000000003'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: iteration
+      id: 1800000000003-true-1800000000004-target
+      source: '1800000000003'
+      sourceHandle: 'true'
+      target: '1800000000004'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: end
+      id: 1800000000003-false-1800000000008-target
+      source: '1800000000003'
+      sourceHandle: 'false'
+      target: '1800000000008'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: true
+        isInLoop: false
+        iteration_id: '1800000000004'
+        sourceType: iteration-start
+        targetType: http-request
+      id: 1800000000004start-source-1800000000005-target
+      source: 1800000000004start
+      sourceHandle: source
+      target: '1800000000005'
+      targetHandle: target
+      type: custom
+      zIndex: 1001
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: iteration
+        targetType: code
+      id: 1800000000004-source-1800000000006-target
+      source: '1800000000004'
+      sourceHandle: source
+      target: '1800000000006'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: if-else
+      id: 1800000000006-source-1800000000007-target
+      source: '1800000000006'
+      sourceHandle: source
+      target: '1800000000007'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: end
+      id: 1800000000007-true-1800000000009-target
+      source: '1800000000007'
+      sourceHandle: 'true'
+      target: '1800000000009'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: end
+      id: 1800000000007-false-1800000000010-target
+      source: '1800000000007'
+      sourceHandle: 'false'
+      target: '1800000000010'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: ユーザー入力
+        type: start
+        variables:
+        - label: md
+          max_length: 20000
+          options: []
+          required: true
+          type: paragraph
+          variable: md
+      height: 109
+      id: '1800000000001'
+      position:
+        x: 30
+        y: 279
+      positionAbsolute:
+        x: 30
+        y: 279
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        code: "import re\nimport json\n\n\ndef label_split(text):\n    # 「ラベル:答え」の答え側を返す。答えが無ければ\
+          \ None\n    off = 0\n    m = re.match(r'^\\d+(?:-\\d+)*\\s*[:：]\\s*', text)\
+          \  # 先頭の「4-2:」は飛ばす\n    if m:\n        off = m.end()\n    body = text[off:]\n\
+          \    # `...` の中は「:」を探す対象から外す\n    masked = re.sub(r'`[^`]*`', lambda x:\
+          \ 'x' * len(x.group(0)), body)\n    for mm in re.finditer(r'[:：]', masked):\n\
+          \        i = mm.start()\n        if masked[i:i + 3] == '://':  # URL の「http://」\n\
+          \            continue\n        return body[i + 1:].strip()\n    return None\n\
+          \n\ndef main(md: str) -> dict:\n    zones = []\n    skip = False\n    in_ans\
+          \ = False\n    for line in md.splitlines():\n        s = line.strip()\n\
+          \        if s.startswith('#'):\n            skip = s.startswith(('## 基本情報',\
+          \ '## 最後の確認'))\n            in_ans = False\n            continue\n     \
+          \   if skip:\n            continue\n        if re.match(r'^\\d+\\.', s):\n\
+          \            in_ans = False\n            continue\n        m = re.match(r'^記入欄[^:：]*[:：](.*)$',\
+          \ s)\n        if m:\n            in_ans = True\n            if m.group(1).strip():\n\
+          \                zones.append(m.group(1).strip())\n            continue\n\
+          \        if in_ans:\n            if s:\n                zones.append(re.sub(r'^-\
+          \ ', '', s))\n            continue\n        if s.startswith('- '):\n   \
+          \         ans = label_split(s[2:])\n            if ans:\n              \
+          \  zones.append(ans)\n    return {\n        'count': len(zones),\n     \
+          \   'bodies': [json.dumps({'text': z}, ensure_ascii=False) for z in zones],\n\
+          \    }\n"
+        code_language: python3
+        desc: ''
+        outputs:
+          bodies:
+            children: null
+            type: array[string]
+          count:
+            children: null
+            type: number
+        selected: false
+        title: 領域を取り出す
+        type: code
+        variables:
+        - value_selector:
+          - '1800000000001'
+          - md
+          value_type: string
+          variable: md
+      height: 52
+      id: '1800000000002'
+      position:
+        x: 360
+        y: 300
+      positionAbsolute:
+        x: 360
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: '>'
+            id: cond1
+            value: '0'
+            varType: number
+            variable_selector:
+            - '1800000000002'
+            - count
+          id: 'true'
+          logical_operator: and
+        desc: ''
+        selected: false
+        title: 領域あり？
+        type: if-else
+      height: 124
+      id: '1800000000003'
+      position:
+        x: 690
+        y: 300
+      positionAbsolute:
+        x: 690
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: ''
+        error_handle_mode: terminated
+        flatten_output: true
+        height: 225
+        is_parallel: false
+        iterator_selector:
+        - '1800000000002'
+        - bodies
+        output_selector:
+        - '1800000000005'
+        - body
+        output_type: array[string]
+        parallel_nums: 10
+        selected: false
+        start_node_id: 1800000000004start
+        title: イテレーション
+        type: iteration
+        width: 386
+      height: 225
+      id: '1800000000004'
+      position:
+        x: 1031.5593409873545
+        y: 188.44065901264548
+      positionAbsolute:
+        x: 1031.5593409873545
+        y: 188.44065901264548
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 386
+      zIndex: 0
+    - data:
+        desc: ''
+        isInIteration: true
+        selected: false
+        title: ''
+        type: iteration-start
+      draggable: false
+      height: 48
+      id: 1800000000004start
+      parentId: '1800000000004'
+      position:
+        x: 24
+        y: 68
+      positionAbsolute:
+        x: 1055.5593409873545
+        y: 256.4406590126455
+      selectable: false
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom-iteration-start
+      width: 44
+      zIndex: 1001
+    - data:
+        authorization:
+          config: null
+          type: no-auth
+        body:
+          data:
+          - id: key-value-1
+            key: ''
+            type: text
+            value: '{{#1800000000004.item#}}'
+          type: raw-text
+        desc: ''
+        headers: Content-Type:application/json
+        isInIteration: true
+        iteration_id: '1800000000004'
+        method: post
+        params: ''
+        retry_config:
+          max_retries: 3
+          retry_enabled: false
+          retry_interval: 100
+        selected: false
+        ssl_verify: true
+        timeout:
+          max_connect_timeout: 0
+          max_read_timeout: 0
+          max_write_timeout: 0
+        title: Rasa に送る
+        type: http-request
+        url: http://rasa-nlu:5005/model/parse
+        variables: []
+      extent: parent
+      height: 108
+      id: '1800000000005'
+      parentId: '1800000000004'
+      position:
+        x: 128
+        y: 68
+      positionAbsolute:
+        x: 1159.5593409873545
+        y: 256.4406590126455
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 1001
+    - data:
+        code: "import json\n\ndef main(results: list) -> dict:\n    n = 0\n    for\
+          \ r in results:\n        try:\n            d = json.loads(r)\n        except\
+          \ Exception:\n            continue\n        it = d.get('intent', {})\n \
+          \       if it.get('name') == 'kosatsu' and it.get('confidence', 0) >= 0.9:\n\
+          \            n += 1\n    return {'n': n, 'msg': '考察が書かれています'}\n"
+        code_language: python3
+        desc: ''
+        outputs:
+          msg:
+            children: null
+            type: string
+          n:
+            children: null
+            type: number
+        selected: false
+        title: 考察を数える
+        type: code
+        variables:
+        - value_selector:
+          - '1800000000004'
+          - output
+          value_type: array[string]
+          variable: results
+      height: 52
+      id: '1800000000006'
+      position:
+        x: 1580
+        y: 300
+      positionAbsolute:
+        x: 1580
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: ≥
+            id: cond1
+            value: '1'
+            varType: number
+            variable_selector:
+            - '1800000000006'
+            - n
+          id: 'true'
+          logical_operator: and
+        desc: ''
+        selected: false
+        title: 考察が書かれている？
+        type: if-else
+      height: 124
+      id: '1800000000007'
+      position:
+        x: 1910
+        y: 300
+      positionAbsolute:
+        x: 1910
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: ''
+        outputs:
+        - value_selector:
+          - '1800000000001'
+          - md
+          value_type: string
+          variable: result
+        selected: false
+        title: 出力（領域なし）
+        type: end
+      height: 88
+      id: '1800000000008'
+      position:
+        x: 1056.6045797932893
+        y: 466.0564087256789
+      positionAbsolute:
+        x: 1056.6045797932893
+        y: 466.0564087256789
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: ''
+        outputs:
+        - value_selector:
+          - '1800000000006'
+          - msg
+          value_type: string
+          variable: result
+        selected: false
+        title: 出力（考察あり）
+        type: end
+      height: 88
+      id: '1800000000009'
+      position:
+        x: 2240
+        y: 200
+      positionAbsolute:
+        x: 2240
+        y: 200
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: ''
+        outputs:
+        - value_selector:
+          - '1800000000001'
+          - md
+          value_type: string
+          variable: result
+        selected: false
+        title: 出力（考察なし）
+        type: end
+      height: 88
+      id: '1800000000010'
+      position:
+        x: 2240
+        y: 420
+      positionAbsolute:
+        x: 2240
+        y: 420
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    viewport:
+      x: 130.0032934995795
+      y: 46.939331843398406
+      zoom: 0.6954968316253896
+  rag_pipeline_variables: []
