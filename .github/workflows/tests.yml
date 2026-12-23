@@ -12,7 +12,7 @@ jobs:
     outputs:
       dirs: ${{ steps.find.outputs.dirs }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: find
         run: |
           dirs=$(find . -name 'test_*.py' -not -path './.git/*' -exec dirname {} \; | sed 's|^\./||' | sort -u \
@@ -30,8 +30,8 @@ jobs:
         dir: ${{ fromJson(needs.find.outputs.dirs) }}
     name: test (${{ matrix.dir }})
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: requirements.txt があれば入れる
