@@ -1,0 +1,17 @@
+# Stage1（ログが1つか？）の Rasa（log-rasa）。sh log-rasa.sh start が、kit の compose に重ねて使う（kit のファイルは変えない）。
+#   Dify（HTTP リクエスト）から: http://log-rasa:5005/model/parse   ターミナルから: http://localhost:5006
+services:
+  log-rasa:
+    image: ${RWCP2_RASA_IMAGE:-rwcp2/rasa-ja:3.6.21-arm64-candidate}
+    pull_policy: never
+    working_dir: /app
+    command: ["run", "--enable-api", "--port", "5005", "--model", "/app/models"]
+    volumes:
+      - ${LOG_RASA_DIR:?}:/app
+    ports:
+      - "127.0.0.1:${LOG_RASA_PORT:-5006}:5005"
+    restart: unless-stopped
+  # Dify の HTTP リクエストは ssrf_proxy を通る。kit が許可しているのは lab-api と rasa-nlu だけなので、log-rasa を足す。
+  ssrf_proxy:
+    environment:
+      SSRF_PROXY_ALLOW_PRIVATE_DOMAINS: lab-api,rasa-nlu,log-rasa

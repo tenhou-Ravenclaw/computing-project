@@ -1,0 +1,17 @@
+2026-11-18 13:02 第9回 Step2 Rasa/LLM比較演習
+$ cd ~/Documents/week09-dify-rasa
+$ cat tests/step2.txt | head -3
+学習室2を12月9日の13時から2人で予約したいです
+図書館は何時から開いていますか
+予約をキャンセルしたいです
+User: 学習室2を12月9日の13時から2人で予約したいです
+Rasa intent=reserve_room confidence=0.96 entities: date=12月9日, time=13時, people=2人, room=学習室2
+Bot: 学習室2、12月9日13時から2人で、予約します。よろしいですか？
+...
+
+---
+2026-11-20 10:15 第9回 Step4 固定テストT1-T6
+$ cat tests/step4.txt
+User: 学習室を予約したい
+Rasa intent=reserve_room confidence=0.99
+Bot: 利用日はいつですか？

@@ -1,0 +1,24 @@
+# Stage1（ログが1つか？）の Rasa の設定（第9・10回の config.yml とは別）
+#
+# 判定は機械学習を使わず、正規表現（RegexEntityExtractor）だけで行う。
+# Rasa は「ログの痕跡」「演習問題の言い回し」「セッションの区切りの行」を entity として
+# 位置ごと全部取り出し、Dify のコードノード（dify/stage1.py）がそれを使って判定・分割する。
+
+recipe: default.v1
+assistant_id: rwcp2-log-classifier
+
+# 目印は記号と決まった言い回しなので、言語には左右されない。
+# WhitespaceTokenizer は language: ja を受け付けないため、xx（言語を指定しない）にしている。
+language: xx
+
+pipeline:
+  - name: WhitespaceTokenizer
+  - name: RegexEntityExtractor
+    # v1 は「"User:" in text」のように大文字と小文字を区別するので、合わせる
+    case_sensitive: true
+    use_lookup_tables: false
+    use_regexes: true
+    # 日本語や記号の並びには単語の区切りがないので false にする
+    use_word_boundaries: false
+
+policies: []

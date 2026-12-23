@@ -1,0 +1,3 @@
+問3. 次のRasaのNLU設定ファイル(config.yml)について、DIETClassifierの役割を説明し、
+confidenceが0.9を下回った場合にDify側でどのような分岐処理を書くべきか、具体的な
+ワークフローの設計を示して答えよ。
