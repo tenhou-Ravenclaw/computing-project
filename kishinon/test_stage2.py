@@ -1,17 +1,32 @@
 """DifyからエクスポートしたYAMLを読み、Stage2のコードと配線を確認するテスト。
 
-実行: DSL_PATH=ファイル名.yml python -m pytest -q test_stage2_yml.py
+実行: python -m unittest discover -v -p 'test_*.py'
+      （pytestでも実行できる: python -m pytest -q）
+YAMLを指定したい場合: DSL_PATH=ファイル名.yml python -m unittest ...
 """
 import inspect
 import os
+import unicodedata
+import unittest
 from pathlib import Path
 
-import pytest
 import yaml
 
-DSL_PATH = Path(os.environ.get(
-    "DSL_PATH", "Stage2__LLMに複数リクエスト_ルールベース_Rasa代用_.yml"
-))
+
+def find_dsl_path():
+    """DSL_PATH環境変数があればそれを使う。なければこのファイルと同じフォルダから
+    「Stage2」で始まる .yml を探す。日本語ファイル名のNFD/NFC差はNFCにそろえて吸収する。"""
+    env = os.environ.get("DSL_PATH")
+    if env:
+        return Path(env)
+    here = Path(__file__).resolve().parent
+    for path in sorted(here.glob("*.yml")):
+        if unicodedata.normalize("NFC", path.name).startswith("Stage2"):
+            return path
+    raise FileNotFoundError(f"{here} に Stage2 で始まる .yml がありません")
+
+
+DSL_PATH = find_dsl_path()
 GRAPH = yaml.safe_load(DSL_PATH.read_text(encoding="utf-8"))["workflow"]["graph"]
 NODES = {n["id"]: n["data"] for n in GRAPH["nodes"]}
 
@@ -30,7 +45,10 @@ def output_types(node_id):
     """そのノードが出力する変数名と型。"""
     data = NODES[node_id]
     if data["type"] == "start":
-        return {v["variable"]: "string" for v in data["variables"]}
+        return {
+            v["variable"]: "number" if v["type"] == "number" else "string"
+            for v in data["variables"]
+        }
     return {k: v["type"] for k, v in data.get("outputs", {}).items()}
 
 
@@ -50,70 +68,85 @@ def references():
                     yield f"{title}の条件", c["variable_selector"]
 
 
-# ---- Stage2のコード ----
+class TestStage2Code(unittest.TestCase):
+    """Stage2のコードの動作。"""
 
-def test_stage2_single():
-    assert load_main(STAGE2_ID)(1, ["ログA"]) == {
-        "combined_notes": "ログA", "request_mode": "single"
-    }
+    def test_single(self):
+        self.assertEqual(
+            load_main(STAGE2_ID)(1, ["ログA"]),
+            {"combined_notes": "ログA", "request_mode": "single"},
+        )
 
+    def test_multiple(self):
+        result = load_main(STAGE2_ID)(2, ["ログA", "ログB"])
 
-def test_stage2_multiple():
-    result = load_main(STAGE2_ID)(2, ["ログA", "ログB"])
+        self.assertEqual(result["request_mode"], "multiple")
+        self.assertTrue(
+            result["combined_notes"].endswith(
+                "--- セッション1 ---\nログA\n\n--- セッション2 ---\nログB"
+            )
+        )
 
-    assert result["request_mode"] == "multiple"
-    assert result["combined_notes"].endswith(
-        "--- セッション1 ---\nログA\n\n--- セッション2 ---\nログB"
-    )
+    def test_length_limit(self):
+        result = load_main(STAGE2_ID)(1, ["x" * 5000])
 
-
-def test_stage2_length_limit():
-    assert len(load_main(STAGE2_ID)(1, ["x" * 5000])["combined_notes"]) == 3000
-
-
-# ---- 配線 ----
-
-@pytest.mark.parametrize("where, selector", list(references()))
-def test_reference_points_to_existing_output(where, selector):
-    assert len(selector) == 2, f"{where}: 参照先が未設定"
-    node_id, name = selector
-    assert node_id in NODES, f"{where}: ノード '{node_id}' が存在しない"
-    assert name in output_types(node_id), f"{where}: 出力 '{name}' がない"
+        self.assertEqual(len(result["combined_notes"]), 3000)
 
 
-@pytest.mark.parametrize("name, expected", [
-    ("session_count", "number"),
-    ("sessions", "array[string]"),
-])
-def test_stage2_input_types(name, expected):
-    var = next(v for v in STAGE2["variables"] if v["variable"] == name)
-    source_id, source_name = var["value_selector"]
+class TestWiring(unittest.TestCase):
+    """ノード間の配線。"""
 
-    assert var["value_type"] == expected, "Stage2の入力の型"
-    assert output_types(source_id)[source_name] == expected, "参照元の出力の型"
+    def test_references_point_to_existing_outputs(self):
+        for where, selector in references():
+            with self.subTest(where=where):
+                self.assertEqual(len(selector), 2, f"{where}: 参照先が未設定")
+                node_id, name = selector
+                self.assertIn(node_id, NODES, f"{where}: ノード '{node_id}' が存在しない")
+                self.assertIn(name, output_types(node_id), f"{where}: 出力 '{name}' がない")
+
+    def test_stage2_input_types(self):
+        for name, expected in [("session_count", "number"), ("sessions", "array[string]")]:
+            with self.subTest(name=name):
+                var = next(v for v in STAGE2["variables"] if v["variable"] == name)
+                source_id, source_name = var["value_selector"]
+
+                self.assertEqual(var["value_type"], expected, "Stage2の入力の型")
+                self.assertEqual(
+                    output_types(source_id)[source_name], expected, "参照元の出力の型"
+                )
+
+    def test_code_arguments_match_input_variables(self):
+        for node_id in CODE_IDS:
+            with self.subTest(node=NODES[node_id]["title"]):
+                params = list(inspect.signature(load_main(node_id)).parameters)
+
+                self.assertEqual(
+                    sorted(params),
+                    sorted(v["variable"] for v in NODES[node_id]["variables"]),
+                )
+
+    def test_stage1_code_returns_declared_outputs(self):
+        source_id = next(
+            v["value_selector"][0]
+            for v in STAGE2["variables"]
+            if v["variable"] == "sessions"
+        )
+        main = load_main(source_id)
+        # 入力はJSON配列の文字列（変換ノードがjson.loadsするため）
+        args = {v["variable"]: '["2026-11-18 テストログ"]' for v in NODES[source_id]["variables"]}
+        params = inspect.signature(main).parameters
+        # 引数名が合わない場合も、戻り値の確認ができるようにする
+        result = main(**args) if set(args) == set(params) else main(*["x"] * len(params))
+
+        self.assertLessEqual(set(output_types(source_id)), set(result))
+
+    def test_start_accepts_a_full_log(self):
+        # 文字入力の変数（max_lengthを持つもの）が、ログを貼れる長さか
+        lengths = [v["max_length"] for v in NODES["start"]["variables"] if v.get("max_length")]
+
+        self.assertTrue(lengths, "文字入力の変数がない")
+        self.assertGreaterEqual(max(lengths), 3000, "ログを貼るには短すぎる")
 
 
-@pytest.mark.parametrize("node_id", CODE_IDS, ids=[NODES[i]["title"] for i in CODE_IDS])
-def test_code_arguments_match_input_variables(node_id):
-    params = list(inspect.signature(load_main(node_id)).parameters)
-
-    assert sorted(params) == sorted(v["variable"] for v in NODES[node_id]["variables"])
-
-
-def test_stage1_code_returns_declared_outputs():
-    source_id = next(
-        v["value_selector"][0] for v in STAGE2["variables"] if v["variable"] == "sessions"
-    )
-    main = load_main(source_id)
-    args = {v["variable"]: "2026-11-18 テストログ" for v in NODES[source_id]["variables"]}
-    params = inspect.signature(main).parameters
-    # 引数名が合わない場合も、戻り値の確認ができるようにする
-    result = main(**args) if set(args) == set(params) else main(*["x"] * len(params))
-
-    assert set(output_types(source_id)) <= set(result)
-
-
-def test_start_accepts_a_full_log():
-    variable = NODES["start"]["variables"][0]
-
-    assert variable["max_length"] >= 3000, "ログを貼るには短すぎる"
+if __name__ == "__main__":
+    unittest.main()
