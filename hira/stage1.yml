@@ -1,0 +1,249 @@
+app:
+  name: Stage1 ログ判定
+  mode: workflow
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  description: ''
+  use_icon_as_answer_icon: false
+kind: app
+version: 0.3.0
+dependencies: []
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features: {}
+  graph:
+    nodes:
+    - id: start
+      type: custom
+      position:
+        x: 30
+        y: 250
+      positionAbsolute:
+        x: 30
+        y: 250
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      data:
+        desc: ''
+        selected: false
+        type: start
+        title: 開始
+        variables:
+        - variable: log_text
+          label: ログ
+          type: paragraph
+          required: true
+          max_length: 20000
+          options: []
+    - id: stage1
+      type: custom
+      position:
+        x: 330
+        y: 250
+      positionAbsolute:
+        x: 330
+        y: 250
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      data:
+        desc: ''
+        selected: false
+        type: code
+        title: 'Stage1: ログが1つか?（ルールベース／Rasa代用）'
+        code_language: python3
+        code: |
+          import re
+
+          # 問題文らしい表現(「問5」などの番号と、命令形の問いかけ)
+          QUESTION_PATTERN = re.compile(
+              r"(?<![学質訪])問\s*\d+"
+              r"|答えよ|答えなさい|説明せよ|説明しなさい|述べよ|述べなさい|書きなさい|示せ|訳せ"
+              r"|正しい答えを選べ|空欄を埋めよ|この関数は何を返すか|次のコードの実行結果"
+          )
+          # ログの確かな痕跡。区切り線・日付だけ・引用記号「> 」は問題文にも現れるので数えない
+          LOG_PATTERN = re.compile(
+              r"^[ \t]*(?:\$ |PS [^\n>]*> |Your input -> |User:|Bot:|ユーザー:|ボット:|実行結果:|コマンド:)"
+              r"|^[ \t]*\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}"
+              r"|intent=\S+[ \t]+confidence=",
+              re.M,
+          )
+
+
+          def main(log_text: str) -> dict:
+              # Stage1（ルールベース）: 入力が「演習ログ」か「演習問題の直接の貼り付け」かを判定し、
+              # ログを複数セッションに分割する。Rasa の意図分類ではなく、構造チェックなので
+              # ここでは Code ノードでの文字列判定にしている（設計仕様書を参照）。
+              text = (log_text or "").strip()
+
+              has_log_marker = bool(LOG_PATTERN.search(text))
+              has_question_marker = bool(QUESTION_PATTERN.search(text))
+              ends_like_question = text.endswith(("?", "？"))
+              looks_like_question = (not has_log_marker) and (has_question_marker or (len(text) < 200 and ends_like_question))
+
+              parts = re.split(r"(?m)^\s*(?:===+\s*セッション\s*\d*\s*===+|---+)\s*$", text)
+              sessions = [p.strip() for p in parts if p.strip()]
+              if not sessions:
+                  sessions = [text] if text else [""]
+
+              refusal_message = (
+                  "この入力は演習の課題文そのものに見えます。この Bot は第1～8回の演習の"
+                  "ログ（コマンド履歴や Rasa/Dify ボットとのやりとり）を worksheet に書き写す手伝いを"
+                  "するものであり、課題の答えを直接出すことはしません。\n"
+                  "演習を実際にやったときのログ（コマンド実行履歴や、ボットとの会話の記録）を"
+                  "貼り付けてください。"
+              ) if looks_like_question else ""
+
+              return {
+                  "is_question": "yes" if looks_like_question else "no",
+                  "refusal_message": refusal_message,
+                  "session_count": len(sessions),
+                  "sessions": sessions,
+              }
+        variables:
+        - variable: log_text
+          value_selector:
+          - start
+          - log_text
+        outputs:
+          is_question:
+            type: string
+            children: null
+          refusal_message:
+            type: string
+            children: null
+          session_count:
+            type: number
+            children: null
+          sessions:
+            type: array[string]
+            children: null
+    - id: check
+      type: custom
+      position:
+        x: 630
+        y: 250
+      positionAbsolute:
+        x: 630
+        y: 250
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      data:
+        desc: ''
+        selected: false
+        type: if-else
+        title: ログとして妥当か？
+        cases:
+        - id: is_question
+          case_id: is_question
+          logical_operator: and
+          conditions:
+          - id: c1
+            variable_selector:
+            - stage1
+            - is_question
+            comparison_operator: is
+            value: 'yes'
+            varType: string
+    - id: end_refusal
+      type: custom
+      position:
+        x: 930
+        y: 150
+      positionAbsolute:
+        x: 930
+        y: 150
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      data:
+        desc: ''
+        selected: false
+        type: end
+        title: 終了（案内文）
+        outputs:
+        - variable: result
+          value_selector:
+          - stage1
+          - refusal_message
+          value_type: string
+    - id: end_log
+      type: custom
+      position:
+        x: 930
+        y: 350
+      positionAbsolute:
+        x: 930
+        y: 350
+      sourcePosition: right
+      targetPosition: left
+      width: 244
+      height: 100
+      data:
+        desc: ''
+        selected: false
+        type: end
+        title: 終了（仮・Stage2につなぐ）
+        outputs:
+        - variable: session_count
+          value_selector:
+          - stage1
+          - session_count
+          value_type: number
+        - variable: sessions
+          value_selector:
+          - stage1
+          - sessions
+          value_type: array[string]
+    edges:
+    - id: start-source-stage1
+      source: start
+      target: stage1
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        sourceType: start
+        targetType: code
+        isInIteration: false
+    - id: stage1-source-check
+      source: stage1
+      target: check
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        sourceType: code
+        targetType: if-else
+        isInIteration: false
+    - id: check-is_question-end_refusal
+      source: check
+      target: end_refusal
+      sourceHandle: is_question
+      targetHandle: target
+      type: custom
+      data:
+        sourceType: if-else
+        targetType: end
+        isInIteration: false
+    - id: check-false-end_log
+      source: check
+      target: end_log
+      sourceHandle: 'false'
+      targetHandle: target
+      type: custom
+      data:
+        sourceType: if-else
+        targetType: end
+        isInIteration: false
+    viewport:
+      x: 0
+      y: 0
+      zoom: 1

@@ -1,0 +1,131 @@
+"""Stage1「ログが1つか?」Codeノードのテスト。
+
+stage1.py と同じフォルダで実行:  python -m pytest test_stage1.py -v
+"""
+import pytest
+
+from stage1 import main
+
+SAMPLE_LOG = """2026-11-18 13:02 第9回 Step2 Rasa/LLM比較演習
+$ cd ~/Documents/week09-dify-rasa
+$ cat tests/step2.txt | head -3
+学習室2を12月9日の13時から2人で予約したいです
+図書館は何時から開いていますか
+予約をキャンセルしたいです
+User: 学習室2を12月9日の13時から2人で予約したいです
+Rasa intent=reserve_room confidence=0.96 entities: date=12月9日, time=13時, people=2人, room=学習室2
+Bot: 学習室2、12月9日13時から2人で、予約します。よろしいですか？"""
+
+SAMPLE_QUESTION = (
+    "問3. 次のRasaのNLU設定ファイル(config.yml)について、DIETClassifierの役割を説明し、\n"
+    "confidenceが0.9を下回った場合にDify側でどのような分岐処理を書くべきか、具体的な\n"
+    "ワークフローの設計を示して答えよ。"
+)
+
+
+# ---------- 出力の形 ----------
+@pytest.mark.parametrize("text", [SAMPLE_LOG, SAMPLE_QUESTION, "", "   \n ", None])
+def test_output_schema(text):
+    r = main(text)
+    assert set(r) == {"is_question", "refusal_message", "session_count", "sessions"}
+    assert r["is_question"] in ("yes", "no")
+    assert isinstance(r["refusal_message"], str)
+    assert isinstance(r["session_count"], int)
+    assert r["sessions"] and all(isinstance(s, str) for s in r["sessions"])
+    assert r["session_count"] == len(r["sessions"])
+    assert bool(r["refusal_message"]) == (r["is_question"] == "yes")
+
+
+# ---------- ログは通す(false positive 防止) ----------
+def test_sample_log_is_accepted():
+    r = main(SAMPLE_LOG)
+    assert r["is_question"] == "no"
+    assert r["session_count"] == 1
+    assert r["sessions"] == [SAMPLE_LOG]
+
+
+@pytest.mark.parametrize("text", [
+    "$ rasa train",
+    "> docker compose up -d",
+    "User: 図書館は何時から開いていますか？",
+    "ユーザー: 予約できますか？",
+    "ボット: よろしいですか？",
+    "実行結果: OK",
+    "コマンド: ls",
+    "2026-11-18 13:02 予約できますか？",
+    "Your input ->  予約をキャンセルしたいです",
+    "PS C:\\work> rasa train",
+    "  $ rasa test",
+    "Rasa intent=reserve_room confidence=0.96",
+    "$ cat memo.txt\n問1の確認用",
+])
+def test_log_like_input_is_accepted(text):
+    assert main(text)["is_question"] == "no"
+
+
+# ---------- 問題文は弾く(false negative 防止) ----------
+@pytest.mark.parametrize("text", [
+    SAMPLE_QUESTION,
+    "次の問いに答えよ。Rasaとは何か。",
+    "正しい答えを選べ。",
+    "空欄を埋めよ。",
+    "次のコードの実行結果を書きなさい。",
+    "次の文を日本語に訳せ。",
+    "DIETClassifierとは何ですか?",
+    "DIETClassifierとは何ですか？",
+])
+def test_question_is_refused(text):
+    r = main(text)
+    assert r["is_question"] == "yes"
+    assert "ログ" in r["refusal_message"]
+
+
+# ---------- 長さの境界(マーカーなし・「？」終わり) ----------
+@pytest.mark.parametrize("length, expected", [(199, "yes"), (200, "no")])
+def test_question_length_boundary(length, expected):
+    assert main("あ" * (length - 1) + "？")["is_question"] == expected
+
+
+# ---------- セッション分割 ----------
+@pytest.mark.parametrize("sep", ["---", "-----", "=== セッション2 ===", "===セッション===", "  ---  "])
+def test_split_by_separator(sep):
+    r = main(f"$ echo a\n{sep}\n$ echo b")
+    assert r["sessions"] == ["$ echo a", "$ echo b"]
+    assert r["session_count"] == 2
+
+
+def test_split_three_sessions_and_skip_empty_parts():
+    text = "=== セッション1 ===\n$ a\n=== セッション2 ===\n$ b\n---\n---\n$ c\n---"
+    assert main(text)["sessions"] == ["$ a", "$ b", "$ c"]
+
+
+def test_split_with_crlf():
+    assert main("$ a\r\n---\r\n$ b")["sessions"] == ["$ a", "$ b"]
+
+
+@pytest.mark.parametrize("line", ["=== 3 passed in 0.12s ===", "--- a/config.yml", "$ ls --- x"])
+def test_non_separator_lines_do_not_split(line):
+    assert main(f"$ a\n{line}\nb")["session_count"] == 1
+
+
+@pytest.mark.parametrize("text", ["", "  \n\t ", None])
+def test_empty_input_returns_one_empty_session(text):
+    r = main(text)
+    assert r["sessions"] == [""]
+    assert r["is_question"] == "no"
+
+
+# ---------- 以前は通ってしまっていた問題文 ----------
+@pytest.mark.parametrize("text", [
+    "DIETClassifierの役割を説明せよ。",
+    "Rasaのintentとは何か答えよ。",
+    "問5. intentとentityの違いを述べよ。",
+    "問 12 次の設定を読みなさい。",
+    "問１. 次の設定を読みなさい。",
+    "問1. 次の設定の役割を答えよ。\n---",
+    "問2. 2026-11-18の演習で使ったintentを答えよ。",
+    "> 問3. DIETClassifierの役割を答えよ。",
+    "=== 問題 ===\n役割を述べなさい。",
+])
+def test_formerly_missed_question_is_refused(text):
+    assert main(text)["is_question"] == "yes"
