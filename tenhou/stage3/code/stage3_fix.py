@@ -10,16 +10,16 @@ def main(text: str) -> dict:
     out = re.sub(r"^```[a-z]*\n|\n```$", "", out)
     lines = out.splitlines()
 
-    # LLM の出力から「- 項目: 値」と表の行と「記入欄:」を拾う
+    # LLM の出力から「- 項目: 値」と表の行と「記入欄:」を拾う（全角の「：」も受け付ける）
     items, rows, fills = {}, {}, []
     for line in lines:
-        m = re.match(r"^\s*- ([^\[\]:]+?):\s*(.*)$", line)
+        m = re.match(r"^\s*- ([^\[\]:：]+?)[:：]\s*(.*)$", line)
         if m and m.group(1) not in items:
             items[m.group(1)] = m.group(2).strip()
         m = re.match(r"^\|\s*(\d+)\s*\|", line)
         if m and m.group(1) not in rows:
             rows[m.group(1)] = line.strip()
-        m = re.match(r"^\s*記入欄:\s*(.*)$", line)
+        m = re.match(r"^\s*記入欄[:：]\s*(.*)$", line)
         if m:
             fills.append(m.group(1).strip())
 

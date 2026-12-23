@@ -34,6 +34,13 @@ Stage2 の `combined_notes` の実際の形式は未確認で、「### セッシ
 事前に Dify のログイン情報を環境変数 `DIFY_EMAIL`・`DIFY_PASSWORD` に入れておく（Dify は http://localhost:8080 を想定）。
 骨組み（見出し・項目名・表の行数・チェックボックス）がテンプレートと一致するかは `python3 check_structure.py` で調べられる。
 
+後処理とビルドのテストは `python3 -m unittest -v`（Dify・LLM は不要）。`test_stage3_fix.py` で次を確かめている。
+- 項目: 値が残る、消えた項目行が戻る、テンプレートに無い項目は消える、「科目」「担当」の固定値は書き換えられない、全角の「：」でも値を拾う
+- 表: 足りない行を空行で補う、4行目以降を捨てる、列数をテンプレートに合わせる、ヘッダー行を戻す
+- その他: コードブロック記号や前後の説明文を消す、見出しとチェックボックスを戻す、記入欄の値を順番どおりに入れる
+- `results/` の実際の出力すべてで、後処理後の骨組みがテンプレートと一致する
+- `stage3.py` が組むグラフ: ノードの並び、Stage4 が読む `stage3.text` が後処理の出力であること、Code ノードと SYSTEM プロンプトのテンプレートが同じこと
+
 ## 結果
 
 | 版 | 内容 | 結果 |
@@ -69,5 +76,6 @@ Stage2 の `combined_notes` の実際の形式は未確認で、「### セッシ
 - `stage3.py`: 検証用アプリの作成・draft 更新・テスト実行（Console API）
 - `dify.py`・`dify_build.py`: Console API の補助関数（ログイン・DSL の組み立て・実行）
 - `check_structure.py`: 骨組みの一致を調べる
+- `test_stage3_fix.py`: 後処理とビルドのテスト
 - `results/<版>/`: 各版の出力（`v4b` などは同じ版の2回目）
 - `stage3_test_workflow.yml`: 検証用アプリの DSL
