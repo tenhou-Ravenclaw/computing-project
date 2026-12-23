@@ -1,0 +1,17 @@
+### セッション1（2026-11-18 第8回 Workflow/Tool/API）
+Difyで workflow「曜日を調べる」を実行
+入力: 2026-12-09 → 出力: 水曜日 （実行時間 0.4秒）
+入力: 12月25日 → 出力: 金曜日 （実行時間 0.5秒）
+予約フローBot（API）に「学習室2を12月9日の13時から2人で」と入力
+POST /reservations → 201 Created {"id": "R0011", "room": "学習室2", "date": "2026-12-09", "start": "13:00", "people": 2}
+DELETE /reservations/R0011 → 200 {"status": "cancelled"}
+
+### セッション2（2026-11-25 第9回 Rasa＋LLM）
+$ curl -s localhost:5005/model/parse -d '{"text":"予約を取り消したい"}'
+Rasa intent=cancel confidence=0.88
+$ curl -s localhost:5005/model/parse -d '{"text":"やっぱりやめます"}'
+Rasa intent=cancel confidence=0.52
+nlu.yml に cancel の例文を4つ追加して再学習
+$ curl -s localhost:5005/model/parse -d '{"text":"やっぱりやめます"}'
+Rasa intent=cancel confidence=0.93
+メモ: 例文を追加すると「やっぱりやめます」の信頼度が0.52から0.93に上がった。

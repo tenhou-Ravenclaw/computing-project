@@ -1,0 +1,11 @@
+### セッション1（2026-11-18 第9回 Rasa/LLM比較演習）
+$ sh rasa-nlu/train.sh
+Your Rasa model is trained and saved at 'models/nlu-20261118-131205.tar.gz'.
+$ curl -s localhost:5005/model/parse -d '{"text":"学習室2を12月9日の13時から2人で予約したいです"}'
+Rasa intent=reserve_room confidence=0.96 entities: room=学習室2, date=12月9日, time=13時, people=2
+$ curl -s localhost:5005/model/parse -d '{"text":"あさっての午後って空いてる？"}'
+Rasa intent=ask_availability confidence=0.41 entities: なし
+Difyのワークフロー「Rasa と LLM の比較」で同じ文をLLMに切り替えて実行
+入力: あさっての午後って空いてる？
+LLM出力: {"intent": "ask_availability", "date": "2026-11-20", "time": "午後"} 応答時間 5.8秒
+メモ: Rasaは相対日付の文で信頼度が0.41まで下がった。LLMは日付を具体的な日に直して返した。

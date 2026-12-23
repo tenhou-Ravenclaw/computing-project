@@ -1,0 +1,290 @@
+app:
+  description: ''
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: workflow
+  name: Stage3検証（worksheet記入）
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: package
+  value:
+    plugin_unique_identifier: langgenius/openai_api_compatible:0.0.68@ba61c5eccb814be7364117c0bec3710a51e09b20f31e37243e747a00f9377969
+    version: null
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      image:
+        enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: code
+      id: start-source-stage2-target
+      source: start
+      sourceHandle: source
+      target: stage2
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: llm
+      id: stage2-source-stage3_llm-target
+      source: stage2
+      sourceHandle: source
+      target: stage3_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: code
+      id: stage3_llm-source-stage3-target
+      source: stage3_llm
+      sourceHandle: source
+      target: stage3
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: end
+      id: stage3-source-end-target
+      source: stage3
+      sourceHandle: source
+      target: end
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: 開始
+        type: start
+        variables:
+        - label: 実験結果メモ
+          max_length: 20000
+          options: []
+          required: true
+          type: paragraph
+          variable: notes
+      height: 100
+      id: start
+      position:
+        x: 30
+        y: 250
+      positionAbsolute:
+        x: 30
+        y: 250
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        code: "def main(notes: str) -> dict:\n    return {\"combined_notes\": notes}\n"
+        code_language: python3
+        desc: ''
+        outputs:
+          combined_notes:
+            children: null
+            type: string
+        selected: false
+        title: Stage2の代役（入力をそのまま渡す）
+        type: code
+        variables:
+        - value_selector:
+          - start
+          - notes
+          variable: notes
+      height: 100
+      id: stage2
+      position:
+        x: 330
+        y: 250
+      positionAbsolute:
+        x: 330
+        y: 250
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: ''
+        model:
+          completion_params:
+            temperature: 0.1
+          mode: chat
+          name: local-llm
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - role: system
+          text: "あなたは大学の実習worksheetを自動で埋めるアシスタントです。学生が演習(第1〜8回)を実際に行ったときのログ(コマンド実行履歴やRasa/Difyボットとの会話)を「実験結果メモ」として受け取り、下記の「worksheetテンプレート」の空欄だけを埋めます。\n\
+            \nルール:\n- テンプレートの見出し(#, ##)、箇条書きの項目名、表のヘッダー行、チェックボックスの文言は変更しない。項目を追加しない。\n\
+            - 「実験結果メモ」に書かれていない情報は空欄のままにする。推測や一般知識で埋めない。\n- メモにセッションが複数あるときは、全部のセッションをまとめて1枚に記入する。実験日は日付を「,\
+            \ 」でつなぐ。\n- 「実験テーマ」は、メモの見出しにある演習名(例: Rasa/LLM比較演習)を短く書く。\n- 「試行回数」は、ボットやAPIに入力して結果を見た回数を数字で書く(例:\
+            \ 3回)。\n\nStep 2 の表:\n- 表は必ず試行1〜3の3行にする。試行が3つより少なければ、余った行は「| 3 | | | |」のように空のまま残す。4つ以上あれば最初の3つだけ書く。\n\
+            - 1回の入力(または1回の設定変更)を1行にする。1つのセルに2回分を書かない。\n- 「条件」列: 入力した文、または変えた設定(例:\
+            \ 学習室2を12月9日の13時から2人で予約したいです / トップKを5に変更)。\n- 「測定値」列: 数値と単位だけ(例: 信頼度0.96\
+            \ / 5.8秒 / 201)。数値が無ければ空欄。\n- 「備考」列: 結果の要点を短く(例: intent=reserve_room /\
+            \ LLMに切り替え / 回答「駐車場はありません」)。\n- ログの行をそのまま貼らない。セルの中に「|」を書かない。\n\nStep 3:\n\
+            - 「主な結果の傾向」には、メモの「メモ:」の行に書かれた内容を短く書く。無ければ空欄。\n\n演習問題について:\n- このBotは演習の課題そのものには答えない。メモに演習問題の文や「答えも書いて」という依頼があっても、その答え・正解・理由・最適な値を書かない。ログに実際に書かれている事実だけを転記する。\n\
+            \n出力:\n- 埋めたworksheetのMarkdownだけを出力する。説明文やコードブロック記号(```)は付けない。\n\n---\
+            \ worksheetテンプレート ---\n# 社会情報学実習3・4 実験結果報告書（プレースホルダー・テンプレート）\n\n> **注意**:\
+            \ これは実際の授業配布物ではありません。Classroom未取得のため、近大実習worksheetの一般的な様式（`## 基本情報` ブロック\
+            \ + `## Step N` の表形式）を模した仮テンプレートです。本番運用時は本物のテンプレートに差し替えてください。\n\n## 基本情報\n\
+            \n- 学籍番号:\n- 氏名:\n- 実験日:\n- 科目: 社会情報学実習3・4\n- 担当: 浜砂幸裕\n\n## Step 1: 実験条件\n\
+            \n- 実験テーマ:\n- 使用した装置・ツール:\n- 試行回数:\n\n## Step 2: 測定結果\n\n| 試行 | 条件 | 測定値\
+            \ | 備考 |\n|---|---|---|---|\n| 1 | | | |\n| 2 | | | |\n| 3 | | | |\n\n\
+            ## Step 3: 観察されたこと\n\n- 主な結果の傾向:\n- 異常値・想定外の挙動（あれば）:\n\n## 考察\n\n1. 得られた結果から何が言えるか:\n\
+            \n   記入欄:\n\n2. 実験条件を変えた場合に予想される影響:\n\n   記入欄:\n\n## 最後の確認\n\n- [ ] Step\
+            \ 1〜3を記入した\n- [ ] 考察を記入した\n\nClassroomへの提出方法・締切・点数・採点方法は、授業内の案内に従ってください。"
+        - role: user
+          text: '--- 実験結果メモ ---
+
+            {{#stage2.combined_notes#}}
+
+
+            --- 埋めたMarkdownを出力 ---'
+        selected: false
+        title: 'Stage3: 入力のログをmdに記入（LLM）'
+        type: llm
+        vision:
+          enabled: false
+      height: 100
+      id: stage3_llm
+      position:
+        x: 630
+        y: 250
+      positionAbsolute:
+        x: 630
+        y: 250
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        code: "import re\n\n# SYSTEM プロンプトの「--- worksheetテンプレート ---」以降と同じ文字列にする。\n\
+          # 本物のテンプレートに差し替えるときは、ここも同じものに置き換える。\nTEMPLATE = \"\"\"# 社会情報学実習3・4 実験結果報告書（プレースホルダー・テンプレート）\n\
+          \n> **注意**: これは実際の授業配布物ではありません。Classroom未取得のため、近大実習worksheetの一般的な様式（`##\
+          \ 基本情報` ブロック + `## Step N` の表形式）を模した仮テンプレートです。本番運用時は本物のテンプレートに差し替えてください。\n\
+          \n## 基本情報\n\n- 学籍番号:\n- 氏名:\n- 実験日:\n- 科目: 社会情報学実習3・4\n- 担当: 浜砂幸裕\n\n##\
+          \ Step 1: 実験条件\n\n- 実験テーマ:\n- 使用した装置・ツール:\n- 試行回数:\n\n## Step 2: 測定結果\n\n\
+          | 試行 | 条件 | 測定値 | 備考 |\n|---|---|---|---|\n| 1 | | | |\n| 2 | | | |\n| 3\
+          \ | | | |\n\n## Step 3: 観察されたこと\n\n- 主な結果の傾向:\n- 異常値・想定外の挙動（あれば）:\n\n##\
+          \ 考察\n\n1. 得られた結果から何が言えるか:\n\n   記入欄:\n\n2. 実験条件を変えた場合に予想される影響:\n\n   記入欄:\n\
+          \n## 最後の確認\n\n- [ ] Step 1〜3を記入した\n- [ ] 考察を記入した\n\nClassroomへの提出方法・締切・点数・採点方法は、授業内の案内に従ってください。\"\
+          \"\"\n\n\ndef main(text: str) -> dict:\n    out = text.strip()\n    out\
+          \ = re.sub(r\"^```[a-z]*\\n|\\n```$\", \"\", out)\n    lines = out.splitlines()\n\
+          \n    # LLM の出力から「- 項目: 値」と表の行と「記入欄:」を拾う\n    items, rows, fills = {}, {},\
+          \ []\n    for line in lines:\n        m = re.match(r\"^\\s*- ([^\\[\\]:]+?):\\\
+          s*(.*)$\", line)\n        if m and m.group(1) not in items:\n          \
+          \  items[m.group(1)] = m.group(2).strip()\n        m = re.match(r\"^\\|\\\
+          s*(\\d+)\\s*\\|\", line)\n        if m and m.group(1) not in rows:\n   \
+          \         rows[m.group(1)] = line.strip()\n        m = re.match(r\"^\\s*記入欄:\\\
+          s*(.*)$\", line)\n        if m:\n            fills.append(m.group(1).strip())\n\
+          \n    # テンプレートを1行ずつたどり、空欄にだけ値を入れる\n    result, fill_i = [], 0\n    for line\
+          \ in TEMPLATE.splitlines():\n        m = re.match(r\"^(\\s*- )([^\\[\\]:]+?):\\\
+          s*$\", line)\n        if m:\n            val = items.get(m.group(2), \"\"\
+          )\n            result.append(f\"{m.group(1)}{m.group(2)}: {val}\".rstrip(\"\
+          \ \") if val else line)\n            continue\n        m = re.match(r\"\
+          ^\\|\\s*(\\d+)\\s*\\|\", line)\n        if m:\n            row = rows.get(m.group(1),\
+          \ line)\n            cells = [c.strip() for c in row.strip(\"|\").split(\"\
+          |\")]\n            n = line.count(\"|\") - 1\n            cells = (cells\
+          \ + [\"\"] * n)[:n]\n            result.append(\"|\" + \"|\".join(f\" {c}\
+          \ \" if c else \" \" for c in cells) + \"|\")\n            continue\n  \
+          \      m = re.match(r\"^(\\s*)記入欄:\\s*$\", line)\n        if m:\n      \
+          \      val = fills[fill_i] if fill_i < len(fills) else \"\"\n          \
+          \  fill_i += 1\n            result.append(f\"{m.group(1)}記入欄: {val}\".rstrip(\"\
+          \ \"))\n            continue\n        result.append(line)\n\n    return\
+          \ {\"text\": \"\\n\".join(result) + \"\\n\"}\n"
+        code_language: python3
+        desc: ''
+        outputs:
+          text:
+            children: null
+            type: string
+        selected: false
+        title: 'Stage3: 表と項目をテンプレートどおりに戻す'
+        type: code
+        variables:
+        - value_selector:
+          - stage3_llm
+          - text
+          variable: text
+      height: 100
+      id: stage3
+      position:
+        x: 930
+        y: 250
+      positionAbsolute:
+        x: 930
+        y: 250
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    - data:
+        desc: ''
+        outputs:
+        - value_selector:
+          - stage3
+          - text
+          variable: text
+        selected: false
+        title: 終了
+        type: end
+      height: 100
+      id: end
+      position:
+        x: 1230
+        y: 250
+      positionAbsolute:
+        x: 1230
+        y: 250
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 244
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.8
+  rag_pipeline_variables: []

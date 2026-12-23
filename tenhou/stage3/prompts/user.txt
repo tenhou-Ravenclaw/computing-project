@@ -1,0 +1,4 @@
+--- 実験結果メモ ---
+{{#stage2.combined_notes#}}
+
+--- 埋めたMarkdownを出力 ---
