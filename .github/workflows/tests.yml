@@ -1,0 +1,42 @@
+# リポジトリ内の test_*.py を探し、それがあるフォルダごとに unittest を実行する。
+# メンバーは自分のフォルダに test_*.py を置けば、ここを変えなくても CI の対象になる。
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.find.outputs.dirs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          dirs=$(find . -name 'test_*.py' -not -path './.git/*' -exec dirname {} \; | sed 's|^\./||' | sort -u \
+            | python3 -c 'import json, sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+          echo "テストのあるフォルダ: $dirs"
+
+  test:
+    needs: find
+    if: needs.find.outputs.dirs != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJson(needs.find.outputs.dirs) }}
+    name: test (${{ matrix.dir }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: requirements.txt があれば入れる
+        working-directory: ${{ matrix.dir }}
+        run: if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - name: unittest
+        working-directory: ${{ matrix.dir }}
+        run: python -m unittest discover -v -p 'test_*.py'
