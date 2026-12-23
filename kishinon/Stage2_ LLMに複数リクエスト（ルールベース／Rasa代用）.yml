@@ -1,0 +1,284 @@
+app:
+  description: 第9回 Step 2：同じ発話を Rasa と LLM で解析して並べる
+  icon: 🔍
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: workflow
+  name: 'Stage2: LLMに複数リクエスト（ルールベース／Rasa代用）'
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      allowed_file_extensions:
+      - .JPG
+      - .JPEG
+      - .PNG
+      - .GIF
+      - .WEBP
+      - .SVG
+      allowed_file_types:
+      - image
+      allowed_file_upload_methods:
+      - local_file
+      - remote_url
+      enabled: false
+      fileUploadConfig:
+        attachment_image_file_size_limit: 2
+        audio_file_size_limit: 50
+        batch_count_limit: 5
+        file_size_limit: 15
+        file_upload_limit: 20
+        image_file_batch_limit: 10
+        image_file_size_limit: 10
+        knowledge_file_size_limit: 15
+        single_chunk_attachment_limit: 10
+        skill_file_size_limit: 50
+        video_file_size_limit: 100
+        workflow_file_upload_limit: 10
+      image:
+        enabled: false
+        number_limits: 3
+        transfer_methods:
+        - local_file
+        - remote_url
+      number_limits: 3
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: code
+      id: 1797403979431-false-1798002676620-target
+      source: '1797403979431'
+      sourceHandle: 'false'
+      target: '1798002676620'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: end
+      id: 1798002676620-source-1797999890843-target
+      source: '1798002676620'
+      sourceHandle: source
+      target: '1797999890843'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: code
+      id: start-source-1798003088299-target
+      source: start
+      sourceHandle: source
+      target: '1798003088299'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: if-else
+      id: 1798003088299-source-1797403979431-target
+      source: '1798003088299'
+      sourceHandle: source
+      target: '1797403979431'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: 開始
+        type: start
+        variables:
+        - label: 発話
+          max_length: 100
+          options: []
+          required: true
+          type: paragraph
+          variable: text
+      height: 107
+      id: start
+      position:
+        x: -94.83587079388667
+        y: 100.57932646719107
+      positionAbsolute:
+        x: -94.83587079388667
+        y: 100.57932646719107
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: ≥
+            id: b14b886c-5c67-482d-9123-167f7461bc0b
+            value: '1'
+            varType: number
+            variable_selector:
+            - parse
+            - count
+          logical_operator: and
+        selected: false
+        title: stage1までの工程
+        type: if-else
+      height: 122
+      id: '1797403979431'
+      position:
+        x: 539.6324264770547
+        y: 43.16742437382297
+      positionAbsolute:
+        x: 539.6324264770547
+        y: 43.16742437382297
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        outputs:
+        - value_selector:
+          - '1798002676620'
+          - combined_notes
+          value_type: string
+          variable: combined_notes
+        - value_selector:
+          - '1798002676620'
+          - request_mode
+          value_type: string
+          variable: request_mode
+        selected: false
+        title: 出力（確認用）
+        type: end
+      height: 112
+      id: '1797999890843'
+      position:
+        x: 1261.0803703790018
+        y: 276.4728370822357
+      positionAbsolute:
+        x: 1261.0803703790018
+        y: 276.4728370822357
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        code: "MAX_CHARS_PER_SESSION = 3000\n\n\ndef main(session_count: float, sessions:\
+          \ list) -> dict:\n    n = int(session_count)\n    trimmed = [str(s)[:MAX_CHARS_PER_SESSION]\
+          \ for s in (sessions or [])]\n\n    if n <= 1:\n        combined_notes =\
+          \ trimmed[0] if trimmed else \"\"\n        request_mode = \"single\"\n \
+          \   else:\n        blocks = [f\"--- セッション{i + 1} ---\\n{s}\" for i, s in\
+          \ enumerate(trimmed)]\n        header = (\n            f\"以下は{n}件の別々の演習セッションのログです。すべてのセッションの内容を\"\
+          \n            \"使って 1 つの worksheet を埋めてください。\"\n            \"セッションごとに異なる試行（Step\
+          \ 2 の表の\"\n            \"行など）に対応している場合があります。\"\n        )\n        combined_notes\
+          \ = header + \"\\n\\n\" + \"\\n\\n\".join(blocks)\n        request_mode\
+          \ = \"multiple\"\n\n    return {\"combined_notes\": combined_notes, \"request_mode\"\
+          : request_mode}"
+        code_language: python3
+        outputs:
+          combined_notes:
+            children: null
+            type: string
+          request_mode:
+            children: null
+            type: string
+        selected: false
+        title: 'Stage2: LLMに複数リクエスト（ルールベース／Rasa代用）'
+        type: code
+        variables:
+        - value_selector:
+          - '1798003088299'
+          - session_count
+          value_type: string
+          variable: session_count
+        - value_selector:
+          - '1798003088299'
+          - sessions
+          value_type: string
+          variable: sessions
+      height: 50
+      id: '1798002676620'
+      position:
+        x: 950.4195608787765
+        y: 293.8875582094745
+      positionAbsolute:
+        x: 950.4195608787765
+        y: 293.8875582094745
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    - data:
+        code: "\ndef main(arg1: str, arg2: str):\n    return {\n        \"result\"\
+          : arg1 + arg2,\n    }\n"
+        code_language: python3
+        outputs:
+          session_count:
+            children: null
+            type: string
+          sessions:
+            children: null
+            type: array[string]
+        selected: false
+        title: コード実行 5
+        type: code
+        variables:
+        - value_selector: []
+          variable: session_count
+        - value_selector: []
+          variable: sessions
+      height: 50
+      id: '1798003088299'
+      position:
+        x: 161.1655368552096
+        y: 131.6210090384482
+      positionAbsolute:
+        x: 161.1655368552096
+        y: 131.6210090384482
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+      zIndex: 0
+    viewport:
+      x: -684.6020733556563
+      y: 51.31268744636117
+      zoom: 1.1861425089097193
+  rag_pipeline_variables: []
