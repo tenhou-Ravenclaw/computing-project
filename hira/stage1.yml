@@ -59,19 +59,13 @@ workflow:
         code: |
           import re
 
-          # 問題文らしい表現(「問5」などの番号と、命令形の問いかけ)
-          QUESTION_PATTERN = re.compile(
-              r"(?<![学質訪])問\s*\d+"
-              r"|答えよ|答えなさい|説明せよ|説明しなさい|述べよ|述べなさい|書きなさい|示せ|訳せ"
-              r"|正しい答えを選べ|空欄を埋めよ|この関数は何を返すか|次のコードの実行結果"
-          )
-          # ログの確かな痕跡。区切り線・日付だけ・引用記号「> 」は問題文にも現れるので数えない
-          LOG_PATTERN = re.compile(
-              r"^[ \t]*(?:\$ |PS [^\n>]*> |Your input -> |User:|Bot:|ユーザー:|ボット:|実行結果:|コマンド:)"
-              r"|^[ \t]*\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}"
-              r"|intent=\S+[ \t]+confidence=",
-              re.M,
-          )
+          QUESTION_MARKERS = [
+              "問1", "問2", "問3", "問4",
+              "次の問いに答えよ", "正しい答えを選べ", "空欄を埋めよ",
+              "出力を答えよ", "この関数は何を返すか", "次のコードの実行結果",
+              "次の文を日本語に訳せ",
+          ]
+          LOG_MARKERS = ["$ ", "> ", "User:", "Bot:", "ユーザー:", "ボット:", "===", "---", "実行結果:", "コマンド:"]
 
 
           def main(log_text: str) -> dict:
@@ -80,9 +74,9 @@ workflow:
               # ここでは Code ノードでの文字列判定にしている（設計仕様書を参照）。
               text = (log_text or "").strip()
 
-              has_log_marker = bool(LOG_PATTERN.search(text))
-              has_question_marker = bool(QUESTION_PATTERN.search(text))
-              ends_like_question = text.endswith(("?", "？"))
+              has_log_marker = any(m in text for m in LOG_MARKERS) or bool(re.search(r"\d{4}-\d{2}-\d{2}", text))
+              has_question_marker = any(m in text for m in QUESTION_MARKERS)
+              ends_like_question = text.rstrip().endswith(("?", "？"))
               looks_like_question = (not has_log_marker) and (has_question_marker or (len(text) < 200 and ends_like_question))
 
               parts = re.split(r"(?m)^\s*(?:===+\s*セッション\s*\d*\s*===+|---+)\s*$", text)
