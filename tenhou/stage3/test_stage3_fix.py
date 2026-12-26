@@ -23,7 +23,10 @@ TEMPLATE = template_of(read("prompts/system_v4.txt"))
 
 def load_fix(template):
     ns = {}
-    exec(read("code/stage3_fix.py").replace("__TEMPLATE__", template), ns)
+    # stage3.py の本番DSLビルダーと同じエスケープをしてから埋め込む
+    # (未エスケープだとテンプレート中のバックスラッシュや"""がソースを壊す)。
+    escaped_template = template.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+    exec(read("code/stage3_fix.py").replace("__TEMPLATE__", escaped_template), ns)
     return ns["main"]
 
 

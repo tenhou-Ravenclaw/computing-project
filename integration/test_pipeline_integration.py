@@ -1,6 +1,9 @@
 """Stage1(hira) → Stage2 → Stage3(tenhou) → Stage4(shironegi) を実際につないで呼ぶ結合テスト。
 
-  cd integration && python3 -m pytest -v   （python3 -m unittest discover -v でも動く）
+  cd integration && python3 -m pytest -v
+
+（pytest専用。既知のバグをpytest.mark.xfailで固定しているテストがあるため、
+  python3 -m unittest discover では該当テストがマーカー無視で失敗する。CIもpytestのみを使う）
 
 本物の Dify / LLM / Rasa は呼ばない。各メンバーの実装は別々のフォルダにあり、
 「Stage1の出力をそのままStage2に渡せるか」のような入出力の整合性は
@@ -44,13 +47,18 @@
    そのため、考察欄が空でも Step1/3 に何か書いてあれば extract_zones() の
    結果は空にならず、「0件ならRasaを呼ばない＝未記入」というショートカット
    （README「既知の限界」参照）が働かない。これは結合して初めて見えた
-   スコープのズレなので、下のテストで再現して残してある。
+   スコープのズレなので、下のテストで再現して残してある
+   （test_stage4_zone_scan_is_not_limited_to_the_kousatsu_section は
+   設計意図どおりの動作を assert し、既知のバグとして xfail(strict=True) にしてある。
+   直った時はXPASSで気づける。stage4_check.py 自体の修正はshironegi本人に委ねる）。
 """
 import importlib.util
 import json
 import pathlib
 import re
 import unittest
+
+import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -71,11 +79,15 @@ stage4_check = load_module(ROOT / "shironegi" / "stage4_check.py", "integration_
 
 def load_stage3_fix():
     base = ROOT / "tenhou" / "stage3"
-    system = (base / "prompts" / "system_v4.txt").read_text(encoding="utf-8")
+    system = (base / "prompts" / "system_v4.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
     template = system.split("--- worksheetテンプレート ---\n", 1)[1].rstrip("\n")
     src = (base / "code" / "stage3_fix.py").read_text(encoding="utf-8")
+    # tenhou/stage3/stage3.py の本番DSLビルダーと同じく、テンプレートをPythonの
+    # 三重引用符文字列として埋め込む前にエスケープする(未エスケープだとテンプレート中の
+    # バックスラッシュや"""がソースを壊す)。
+    escaped_template = template.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
     namespace = {}
-    exec(src.replace("__TEMPLATE__", template), namespace)
+    exec(src.replace("__TEMPLATE__", escaped_template), namespace)
     return namespace["main"]
 
 
@@ -170,6 +182,17 @@ class TestStage3PostProcessing(unittest.TestCase):
 class TestStage3ToStage4(unittest.TestCase):
     """Stage3の出力を、Rasaを使わずに呼べる範囲でStage4に実際に通す。"""
 
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "既知のバグ: shironegi/stage4_check.py の extract_zones() が、"
+            "考察欄(記入欄:)だけでなく Step1/Step3 の記入済み項目まで拾ってしまう。"
+            "shironegi/README.md の設計は「考察が書かれていないか？」の判定のはずだが、"
+            "実装は文書全体の記入欄をスキャンしており設計意図とズレている。"
+            "stage4_check.py 自体の修正はshironegi本人に委ねるため、ここでは現状の(誤った)"
+            "挙動をxfailとして固定し、直った時にXPASSで気づけるようにしている。"
+        ),
+    )
     def test_stage4_zone_scan_is_not_limited_to_the_kousatsu_section(self):
         fixed = stage3_fix(STAGE3_SAMPLE_OUTPUT)["text"]
         # 考察の記入欄はテンプレート上、常に空のまま(LLMに考察を書かせる指示が無いため)
@@ -177,9 +200,9 @@ class TestStage3ToStage4(unittest.TestCase):
 
         zones = stage4_check.extract_zones(fixed)
 
-        # Step1/Step3の記入済み項目が拾われるため、考察が空でも空リストにはならない
-        self.assertTrue(zones, "Step1/Step3の記入済み項目が拾われるはず")
-        self.assertFalse(any("記入欄" in z for z in zones), "考察自体の記入欄は空なので含まれないはず")
+        # 本来は考察欄のみを拾うべきなので空リストになってほしいが、
+        # 実際はStep1/Step3の記入済み項目が拾われてしまい空にならない(バグ)
+        self.assertEqual(zones, [], "考察欄だけを拾うのが設計意図のはず(現状はStep1/3も拾ってしまう)")
 
     def test_extracted_zones_can_be_turned_into_rasa_request_bodies(self):
         fixed = stage3_fix(STAGE3_SAMPLE_OUTPUT)["text"]
