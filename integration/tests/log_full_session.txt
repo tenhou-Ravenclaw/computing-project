@@ -1,0 +1,96 @@
+2026-11-25 13:05 第9回 Rasa/LLM比較演習
+$ sh status.sh
+Rasa NLU: 起動中 (http://localhost:5005)
+起動で困ったこと: なし
+
+$ curl -s localhost:5005/model/parse -d '{"text":"10月7日の13時から2人で学習室1を予約したい"}'
+Rasa intent=reserve_room confidence=0.95 entities: date=10月7日, time=13時, people=2人, room=学習室1
+intent_ranking 2番目: ask_availability confidence=0.03
+
+$ curl -s localhost:5005/model/parse -d '{"text":"13時"}'
+Rasa intent=reserve_room confidence=0.44 entities: time=13時
+intent_ranking 2番目: cancel confidence=0.21
+
+$ curl -s localhost:5005/model/parse -d '{"text":"こんにちは"}'
+Rasa intent=greet confidence=0.98 entities: なし
+
+第2回のsh rasa.sh shell nluと比べて: intentの出方は同じ。今回はentitiesの抽出も一緒に返ってくる点が違う。
+
+Step2 Rasa/LLM比較（10発話、tests/step2.txtを順に入力）
+1. 12月22日の13時から2人で学習室1を予約したい
+   Rasa: intent=reserve_room confidence=0.95 date=12月22日 time=13時 people=2人 room=学習室1
+   LLM: intent=reserve_room date=2026-12-22 time=13:00 people=2 room=学習室1
+2. 来週の金曜の13時から2人で図書館Aを予約したい
+   Rasa: intent=reserve_room confidence=0.39 date=なし(抽出できず) time=13時 people=2人 room=図書館A
+   LLM: intent=reserve_room date=2026-12-11 time=13:00 people=2 room=図書館A
+3. 13時
+   Rasa: intent=reserve_room confidence=0.41 time=13時
+   LLM: intent=provide_time time=13:00
+4. 2人
+   Rasa: intent=reserve_room confidence=0.33 people=2人
+   LLM: intent=provide_people people=2
+5. 図書館B
+   Rasa: intent=reserve_room confidence=0.29 room=図書館B
+   LLM: intent=provide_room room=図書館B
+6. 学習室を予約したい
+   Rasa: intent=reserve_room confidence=0.91 room=なし
+   LLM: intent=reserve_room room=なし(部屋番号未指定)
+7. やっぱりやめます
+   Rasa: intent=cancel confidence=0.52
+   LLM: intent=cancel
+8. 飲み物は持ち込めますか
+   Rasa: intent=nlu_fallback confidence=0.18
+   LLM: intent=ask_rule answer=持ち込み可否は規則次第と回答
+9. 学習室2は何人まで使えますか
+   Rasa: intent=nlu_fallback confidence=0.22
+   LLM: intent=ask_capacity answer=学習室2の定員を回答
+10. 日曜日は何時まで開いていますか
+   Rasa: intent=nlu_fallback confidence=0.15
+   LLM: intent=ask_hours answer=開館時間を回答
+
+Rasaが得意だったのは1番(具体的な日付・時刻・人数が揃っている発話)で、苦手だったのは3〜5番の単語だけの発話(文脈が無いとintentが安定しない、confidenceが0.3台まで下がる)。
+LLMは3〜10番まで安定して意図を出せたが、2番の相対日付(来週の金曜)を2026-12-11と解釈しており、その変換が合っているかはここでは確認していない。
+confidenceが高いのに誤っていた例: 6番はconfidence=0.91だが部屋番号が取れていない。
+
+Step3 予約フローBot(第8回のBotを複製)
+会話1: 「12月22日の13時から2人で学習室1を予約したい」→ Bot「学習室1、12月22日13時から2人で、予約します。よろしいですか？」(応答時間 約3秒)
+会話2:
+  「12月22日に図書館Bを予約したい」→ Bot「図書館B、12月22日で、何時から、何人でご利用ですか？」
+  「14時」→ Bot「14時ですね。何人でご利用ですか？」
+  「3人」→ Bot「図書館B、12月22日14時から3人で、予約します。よろしいですか？」
+会話2の1発話目、コード(値をそろえる)のsourceはLLM抽出のdate/room。パラメータ抽出(LLM)ノードは会話1・2とも最後の実行ログに表示された。
+
+Step4 固定テストT1〜T6(直す前)
+T1 学習室を予約したい→12月23日→15時→4人: 最後まで予約確認まで進んだ。Rasa intent=reserve_room confidence=0.91。問題なし。
+T2 12月25日に学習室2を予約したい→やっぱりやめます: キャンセルされず「何時からですか？」と聞き返された。Rasa intent=cancel confidence=0.52(閾値0.6未満で不採用)。原因: Rasaの学習データ不足。
+T3 Wi-Fiは使えますか: 「予約を続けますか？」と的外れな応答。Rasa intent=nlu_fallback confidence=0.18。原因: 規則(IF/ELSE)でfallback時の分岐が無い。
+T4 飲み物は持ち込めますか: T3と同じく「予約を続けますか？」。原因: 同上。
+T5 来週の金曜の15時から2人で図書館Bを予約したい: 「来週の金曜」がAPIにそのまま渡りエラー。{"error":"invalid date format: 来週の金曜"}。原因: LLMの抽出結果を日付APIが受け付ける形式に変換する処理が無い(API)。
+T6 12月24日の10時から3人で学習室1を予約したい: 正常に予約確認まで進んだ。問題なし。
+
+直したこと(2つ)
+1. 学習データ(nlu.yml)にcancelの例文を6個追加して再学習。T2を狙った。
+   再学習後 $ curl -s localhost:5005/model/parse -d '{"text":"やっぱりやめます"}'
+   Rasa intent=cancel confidence=0.89
+2. Dify側の規則(IF/ELSE)に、Rasa intentがnlu_fallbackのときは「このBotは予約の受付のみ対応しています」と返す分岐を追加。T3・T4を狙った。
+
+Step4 直した後
+T1: ○ 変わらず正常(影響なし)
+T2: ○ 直った。Rasa intent=cancel confidence=0.89で予約フローが中断された。
+T3: ○ 直った。「このBotは予約の受付のみ対応しています」と返るようになった。
+T4: ○ 直った。同上。
+T5: × 変わらず。来週の金曜のエラーは今回は直していない(API側の日付変換処理が必要)。
+T6: ○ 変わらず正常。
+自分で考えて試した発話:「来月の頭に学習室2を予約したい」→T5と同様にエラー。言い方を変えても直っていないことを確認。
+
+Step5 第8回のBot(LLMのみ)との比較
+会話A: 「12月15日の…を予約したい」→ 第8回Bot(LLMのみ): 約4秒で「何時から、何人でご利用ですか？」。今日のBot: 約2秒で同じ質問。
+会話B:
+  「学習室を予約したい」→ 第8回: 「いつ、何時から、何人でご利用ですか？」/ 今日: 「いつからご利用ですか？」
+  「12月16日」→ 第8回: 「何時から、何人でご利用ですか？」/ 今日: 「何時からですか？」
+  「15時」(今日のBotは16時と誤認識) → 第8回: 「15時、何人でご利用ですか？」/ 今日: 「16時ですね、何人でご利用ですか？」(聞き取りではなくテキスト入力でも16時と誤変換された)
+  「4人」→ 第8回: 「学習室を、12月16日15時から4人で、予約します」/ 今日: 「学習室を、12月16日16時から4人で、予約します」
+  「図書館A」(今日のBotは図書館Bと誤認識) → 第8回: 確認メッセージに反映 / 今日: 図書館Bのまま進んだ
+2つのBotの違い: 今日のBot(Rasa+LLM)の方が応答は速いが、今回の実行では時刻・部屋名を誤って引き継ぐ場面があった。第8回(LLMのみ)の方は遅いが誤りは起きなかった。
+
+メモ: RasaはパターンがはっきりしたT1・T6のような発話に強く、文脈依存の相対表現(来週の金曜など)や単語単独の発話には弱い。LLMは文脈があれば安定するが、日付変換など外部APIの形式に合わせる処理は別に必要。

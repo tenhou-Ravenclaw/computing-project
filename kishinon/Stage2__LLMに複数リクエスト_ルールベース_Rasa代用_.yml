@@ -163,7 +163,7 @@ workflow:
       width: 241
       zIndex: 0
     - data:
-        code: "MAX_CHARS_PER_SESSION = 3000\n\n\ndef main(session_count: float, sessions:\
+        code: "MAX_CHARS_PER_SESSION = 6000\n\n\ndef main(session_count: float, sessions:\
           \ list) -> dict:\n    n = int(session_count)\n    trimmed = [str(s)[:MAX_CHARS_PER_SESSION]\
           \ for s in (sessions or [])]\n\n    if n <= 1:\n        combined_notes =\
           \ trimmed[0] if trimmed else \"\"\n        request_mode = \"single\"\n \

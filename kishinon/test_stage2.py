@@ -88,9 +88,12 @@ class TestStage2Code(unittest.TestCase):
         )
 
     def test_length_limit(self):
-        result = load_main(STAGE2_ID)(1, ["x" * 5000])
+        # 3000→6000に変更(2026-12-26)。本物の第9回worksheet相当の1セッション分の実験結果
+        # メモ(4224字)が3000字では途中で切り捨てられることが結合テストで分かったため。
+        # 詳しくはhoriike/stage2_workflow/reference/v1_stage2.pyのコメント参照。
+        result = load_main(STAGE2_ID)(1, ["x" * 10000])
 
-        self.assertEqual(len(result["combined_notes"]), 3000)
+        self.assertEqual(len(result["combined_notes"]), 6000)
 
 
 class TestWiring(unittest.TestCase):

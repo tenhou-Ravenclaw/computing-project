@@ -33,13 +33,42 @@ def load_fix(template):
 fix = load_fix(TEMPLATE)
 
 
+def _cells(line):
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _is_separator_row(cells):
+    return bool(cells) and all(re.match(r"^:?-{1,}:?$", c) for c in cells)
+
+
 def skeleton(s):
-    """値を消した骨組み（見出し・項目名・表の行数・チェックボックス）。"""
+    """値を消した骨組み（見出し・項目名・表の行数・チェックボックス）。
+    表のデータ行は1列目が整数かどうかに関係なく構造的に見分けて"| row |"に潰す
+    （ヘッダー行・区切り行はそのまま残す）。"""
     out = []
+    in_table = saw_header = False
     for l in s.strip().splitlines():
+        ls = l.strip()
+        if ls.startswith("#"):
+            in_table = saw_header = False
+            out.append(l)
+            continue
+        if ls.startswith("|"):
+            cells = _cells(l)
+            if not in_table:
+                in_table = saw_header = True
+                out.append(l)
+                continue
+            if saw_header:
+                saw_header = False
+                if _is_separator_row(cells):
+                    out.append(l)
+                    continue
+            out.append("| row |")
+            continue
+        in_table = False
         l = re.sub(r"^(\s*- [^\[\]:]+?):.*$", r"\1:", l)
         l = re.sub(r"^(\s*記入欄:).*$", r"\1", l)
-        if re.match(r"^\|\s*\d+\s*\|", l): l = "| row |"
         out.append(l)
     return out
 
@@ -174,11 +203,83 @@ class TestRealOutputs(unittest.TestCase):
                 self.assertIn(l, out)
 
 
+REAL_TEMPLATE = template_of(read("prompts/system_v5.txt"))
+real_fix = load_fix(REAL_TEMPLATE)
+
+
+class TestRealTemplate(unittest.TestCase):
+    """本物の第9回worksheet.md(system_v5.txt)で、表のスコープ分離・非整数キー対応が
+    効いているかを確かめる。プレースホルダー用のTestItems/TestTable/TestOthersは
+    system_v4.txtのテンプレートのまま変更していない(回帰テスト用に残す)。"""
+
+    def test_structure_matches_after_fix(self):
+        raw = read("results/v5_simulated/test_full_session.md")
+        fixed = real_fix(raw)["text"]
+        self.assertEqual(skeleton(fixed), skeleton(REAL_TEMPLATE))
+
+    def test_no_cross_table_contamination(self):
+        import check_structure
+
+        raw = read("results/v5_simulated/test_full_session.md")
+        fixed = real_fix(raw)["text"]
+        self.assertEqual(check_structure.validate_cells(REAL_TEMPLATE, fixed), [])
+
+    def test_step2_ten_utterances_all_distinct_and_non_integer_keyed(self):
+        # Step2は本物worksheetの中核表。1列目(発話)は整数ではなく、10行とも別の発話。
+        raw = read("results/v5_simulated/test_full_session.md")
+        fixed = real_fix(raw)["text"]
+        self.assertIn("| `12月22日の13時から2人で学習室1を予約したい` | reserve_room (0.95) |", fixed)
+        self.assertIn("| `日曜日は何時まで開いていますか` | nlu_fallback (0.15) |", fixed)
+        # 10行とも空白のまま残っていない(以前は表全体が空白化していた)
+        step2 = fixed.split("## Step 2")[1].split("## Step 3")[0]
+        self.assertEqual(step2.count("| nlu_fallback"), 3)
+
+    def test_step3_duplicate_conversation_number_does_not_collide(self):
+        # 「会話」列が2,2,2と重複する表。以前はこの3行が同じ内容に化けていた。
+        raw = read("results/v5_simulated/test_full_session.md")
+        fixed = real_fix(raw)["text"]
+        step3 = fixed.split("## Step 3")[1].split("## Step 4")[0]
+        self.assertIn("| 2 | `12月22日に図書館Bを予約したい` | 図書館B、12月22日で、何時から、何人でご利用ですか？ |", step3)
+        self.assertIn("| 2 | `14時` | 14時ですね。何人でご利用ですか？ |", step3)
+        self.assertIn("| 2 | `3人` | 図書館B、12月22日14時から3人で、予約します。よろしいですか？ |", step3)
+
+    def test_step4_subtables_use_non_integer_keys_and_stay_independent(self):
+        # T1〜T6は整数キーではない。4-1と4-3は別の表として扱われ、
+        # 4-2(整数キー1,2,3)はStep3の「会話」番号と混ざらない。
+        raw = read("results/v5_simulated/test_full_session.md")
+        fixed = real_fix(raw)["text"]
+        step4 = fixed.split("## Step 4")[1].split("## Step 5")[0]
+        before, fixes, after = step4.split("### 4-2")[0], step4.split("### 4-2")[1].split("### 4-3")[0], step4.split("### 4-3")[1]
+        self.assertIn("| T5 | 日付がAPIにそのまま渡りエラー |", before)
+        self.assertIn("| T5 | 変わらずエラー |", after)
+        self.assertIn("| 1 | (a) 学習データ | nlu.ymlにcancelの例文を6個追加して再学習 | T2 |", fixes)
+        self.assertIn("| 2 | (c) 振り分けの規則 |", fixes)
+        self.assertNotIn("予約します", fixes)  # Step3の会話ログが紛れ込んでいない
+
+    def test_week10_template_round_trips_without_crashing(self):
+        # 表の形が第9回と違う(発話キー・T1〜T6・会話番号の重複のパターンがそれぞれ違う位置にある)
+        # 別の本物テンプレートでも、空入力なら元のテンプレートのまま返ることを確かめる
+        # (stage3_fix.pyが特定のテンプレートの形に決め打ちしていないことの確認)。
+        week10_template = read("prompts/real_templates/week10_worksheet.template.md").rstrip("\n")
+        fix10 = load_fix(week10_template)
+        out = fix10("")["text"]
+        self.assertEqual(out, week10_template + "\n")
+
+
 class TestPromptsAndBuild(unittest.TestCase):
-    def test_all_versions_use_same_template(self):
-        for p in sorted(glob.glob(os.path.join(HERE, "prompts", "system_v*.txt"))):
+    def test_v1_to_v4_use_same_placeholder_template(self):
+        # v1〜v4はプレースホルダーテンプレートの文面はそのまま、SYSTEMプロンプトの
+        # ルール文だけを版ごとに直した実験の記録。v5は本物のテンプレートに差し替えた
+        # 別の実験なので、ここには含めない(test_v5_template_matches_real_week09_worksheet参照)。
+        for p in sorted(glob.glob(os.path.join(HERE, "prompts", "system_v[1-4].txt"))):
             with self.subTest(p=os.path.basename(p)):
                 self.assertEqual(template_of(read(p)), TEMPLATE)
+
+    def test_v5_template_matches_real_week09_worksheet(self):
+        v5_template = template_of(read("prompts/system_v5.txt"))
+        real = read("prompts/real_templates/week09_worksheet.md").rstrip("\n")
+        self.assertEqual(v5_template, real)
+        self.assertNotEqual(v5_template, TEMPLATE)
 
     def test_user_prompt_refers_stage2(self):
         self.assertIn("{{#stage2.combined_notes#}}", read("prompts/user.txt"))

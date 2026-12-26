@@ -23,7 +23,7 @@
    これは「チームの v1 のコードそのまま」であり、
    kishinon/test_stage2.py の test_single / test_multiple / test_length_limit が
    Dify 上の実際の Stage2 ノードと入出力が一致することを個別に確認している
-   （同じ MAX_CHARS_PER_SESSION=3000、同じ combined_notes の組み方）ため、
+   （同じ MAX_CHARS_PER_SESSION=6000、同じ combined_notes の組み方）ため、
    代用として妥当と判断した。kishinon フォルダ自体は変更していない。
 
 3. Stage3 の実装はほぼ丸ごと LLM 呼び出しで、Python 関数としては呼べない。
