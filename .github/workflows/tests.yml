@@ -1,5 +1,7 @@
-# リポジトリ内の test_*.py を探し、それがあるフォルダごとに unittest を実行する。
+# リポジトリ内の test_*.py を探し、それがあるフォルダごとに pytest を実行する。
 # メンバーは自分のフォルダに test_*.py を置けば、ここを変えなくても CI の対象になる。
+# pytest を使うのは、unittest.TestCase ベースのテストと pytest 専用の書き方
+# （parametrize/xfail など、hira がこれ）の両方を1つのランナーで拾えるため。
 name: tests
 
 on:
@@ -37,6 +39,8 @@ jobs:
       - name: requirements.txt があれば入れる
         working-directory: ${{ matrix.dir }}
         run: if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-      - name: unittest
+      - name: pytest が無ければ入れる
+        run: pip show pytest > /dev/null 2>&1 || pip install pytest
+      - name: pytest
         working-directory: ${{ matrix.dir }}
-        run: python -m unittest discover -v -p 'test_*.py'
+        run: python -m pytest -v
