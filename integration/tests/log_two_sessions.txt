@@ -1,0 +1,22 @@
+2026-11-25 13:05 第9回 Rasa/LLM比較演習(前半)
+$ sh status.sh
+Rasa NLU: 起動中
+$ curl -s localhost:5005/model/parse -d '{"text":"10月7日の13時から2人で学習室1を予約したい"}'
+Rasa intent=reserve_room confidence=0.95 entities: date=10月7日, time=13時, people=2人, room=学習室1
+Step2比較(1〜5発話目のみ)
+1. 12月22日の13時から2人で学習室1を予約したい → Rasa confidence=0.95 / LLM intent=reserve_room
+2. 来週の金曜の13時から2人で図書館Aを予約したい → Rasa confidence=0.39 / LLM date=2026-12-11
+今日はここで時間切れ。続きは次回。
+---
+2026-11-26 10:00 第9回 Rasa/LLM比較演習(後半・やり直し)
+前回の続き。Step2比較(6〜10発話目)
+6. 学習室を予約したい → Rasa confidence=0.91 room=なし
+7. やっぱりやめます → Rasa intent=cancel confidence=0.52
+8. 飲み物は持ち込めますか → Rasa intent=nlu_fallback confidence=0.18
+9. 学習室2は何人まで使えますか → Rasa intent=nlu_fallback confidence=0.22
+10. 日曜日は何時まで開いていますか → Rasa intent=nlu_fallback confidence=0.15
+Step4 T1〜T3のみ実施(時間の都合でT4〜T6は次回)
+T1 学習室を予約したい→12月23日→15時→4人: 正常
+T2 12月25日に学習室2を予約したい→やっぱりやめます: キャンセルされず聞き返された(confidence=0.52で不採用)
+T3 Wi-Fiは使えますか: 「予約を続けますか？」と的外れな応答
+メモ: 前半と後半で日をまたいだため、Rasaの再学習状態は前半のまま(再学習はしていない)。

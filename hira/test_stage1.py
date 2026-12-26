@@ -2,9 +2,13 @@
 
 stage1.py と同じフォルダで実行:  python -m pytest test_stage1.py -v
 """
+import pathlib
+
 import pytest
 
 from stage1 import main
+
+HERE = pathlib.Path(__file__).resolve().parent
 
 SAMPLE_LOG = """2026-11-18 13:02 第9回 Step2 Rasa/LLM比較演習
 $ cd ~/Documents/week09-dify-rasa
@@ -79,6 +83,27 @@ def test_question_is_refused(text):
     r = main(text)
     assert r["is_question"] == "yes"
     assert "ログ" in r["refusal_message"]
+
+
+# ---------- 課題の指示文(設問調ではない長文)も弾く ----------
+def test_real_assignment_instructions_are_refused():
+    # 第9回のClassroom課題文そのもの。設問調(「問1」等)ではなく、日付(投稿日・期限)を
+    # 含むため、ASSIGNMENT_DOC_MARKERSを追加する前はhas_log_markerがTrueになって
+    # 素通りしていた(結合検証で確認した実際の不具合)。
+    text = (HERE / "tests" / "real_assignment_doc_week09.md").read_text(encoding="utf-8")
+    r = main(text)
+    assert r["is_question"] == "yes"
+    assert "ログ" in r["refusal_message"]
+
+
+@pytest.mark.parametrize("text", [
+    "## 課題文\n\n第9回の実習を進めながら、配布starter内のworksheet.mdに結果を記録してください。",
+    "提出物: worksheet.md",
+    "配点: 5点",
+    "期限: 2026-12-02 13:15",
+])
+def test_assignment_doc_markers_are_refused_even_with_dates(text):
+    assert main(text)["is_question"] == "yes"
 
 
 # ---------- 長さの境界(マーカーなし・「？」終わり) ----------

@@ -1,6 +1,13 @@
 # チームの v1 の Stage2 のコードノード（docs/team/02_stage2.md から一字一句そのまま取り出したもの）。
-# Stage1 の出力を Stage2 に通して確かめる用。書き換えない。
-MAX_CHARS_PER_SESSION = 3000
+# Stage1 の出力を Stage2 に通して確かめる用。
+#
+# MAX_CHARS_PER_SESSION は3000→6000に変更した(2026-12-26)。本物の第9回・第10回worksheetで
+# 使うような1セッション分の実験結果メモ(Step0〜5、10発話のRasa/LLM比較、T1〜T6の固定テストなど)
+# を実際に作って通したところ、4224字あり3000字上限で後半(Step4の直した後・Step5・考察用メモ)が
+# 丸ごと切り捨てられていた。02_stage2.mdが指示するとおり、ローカルLLM(2.4Bモデル)のコンテキストと
+# 応答時間とのバランスを見て、セッション1件分が収まる範囲で最小限(6000字)に留めている。
+# kishinon/Stage2__LLMに複数リクエスト_ルールベース_Rasa代用_.yml の同じ定数も合わせて変更した。
+MAX_CHARS_PER_SESSION = 6000
 
 
 def main(session_count: float, sessions: list) -> dict:
