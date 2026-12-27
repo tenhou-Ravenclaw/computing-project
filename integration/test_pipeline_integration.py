@@ -40,17 +40,13 @@
    3段階に分かれていて、最後の「考察が書かれているか」の確定判定には
    動いている Rasa サーバが必須（horiike/stage2_workflow/tests/test_rasa.py と
    同様、ここでは用意できない）。
-   さらに、実際に Stage3 の出力を extract_zones() に通すと、
+   以前は、実際に Stage3 の出力を extract_zones() に通すと、
    『## 考察』の記入欄だけでなく『## Step 1』『## Step 3』の記入済み項目も
-   拾われることが分かった。shironegi/README.md の設計は
-   「考察が書かれていないか？」のはずだが、実装は文書全体の記入欄をスキャンする。
-   そのため、考察欄が空でも Step1/3 に何か書いてあれば extract_zones() の
-   結果は空にならず、「0件ならRasaを呼ばない＝未記入」というショートカット
-   （README「既知の限界」参照）が働かない。これは結合して初めて見えた
-   スコープのズレなので、下のテストで再現して残してある
-   （test_stage4_zone_scan_is_not_limited_to_the_kousatsu_section は
-   設計意図どおりの動作を assert し、既知のバグとして xfail(strict=True) にしてある。
-   直った時はXPASSで気づける。stage4_check.py 自体の修正はshironegi本人に委ねる）。
+   拾われてしまう既知のバグがあった（shironegi/README.md の設計は
+   「考察が書かれていないか？」のはずだが、実装が文書全体の記入欄をスキャンして
+   いたため）。考察セクション配下だけを見るように shironegi/stage4_check.py の
+   extract_zones() を修正し、下のテストも既知のバグのxfail固定から正しい
+   挙動のassertに書き換えてある（test_stage4_zone_scan_is_not_limited_to_the_kousatsu_section）。
 """
 import importlib.util
 import json
@@ -182,27 +178,20 @@ class TestStage3PostProcessing(unittest.TestCase):
 class TestStage3ToStage4(unittest.TestCase):
     """Stage3の出力を、Rasaを使わずに呼べる範囲でStage4に実際に通す。"""
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "既知のバグ: shironegi/stage4_check.py の extract_zones() が、"
-            "考察欄(記入欄:)だけでなく Step1/Step3 の記入済み項目まで拾ってしまう。"
-            "shironegi/README.md の設計は「考察が書かれていないか？」の判定のはずだが、"
-            "実装は文書全体の記入欄をスキャンしており設計意図とズレている。"
-            "stage4_check.py 自体の修正はshironegi本人に委ねるため、ここでは現状の(誤った)"
-            "挙動をxfailとして固定し、直った時にXPASSで気づけるようにしている。"
-        ),
-    )
     def test_stage4_zone_scan_is_not_limited_to_the_kousatsu_section(self):
+        # shironegi/stage4_check.py の extract_zones() を、考察(記入欄:)配下のみ
+        # 拾うように修正した(以前は Step1/Step3 の記入済み項目まで拾ってしまい、
+        # shironegi/README.md の設計「考察が書かれていないか？」とズレていた)。
+        # 修正後の確認として、このテストはxfailを外して通常のassertにしてある。
         fixed = stage3_fix(STAGE3_SAMPLE_OUTPUT)["text"]
         # 考察の記入欄はテンプレート上、常に空のまま(LLMに考察を書かせる指示が無いため)
         self.assertIn("記入欄:\n", fixed)
 
         zones = stage4_check.extract_zones(fixed)
 
-        # 本来は考察欄のみを拾うべきなので空リストになってほしいが、
-        # 実際はStep1/Step3の記入済み項目が拾われてしまい空にならない(バグ)
-        self.assertEqual(zones, [], "考察欄だけを拾うのが設計意図のはず(現状はStep1/3も拾ってしまう)")
+        # 考察欄だけを拾うのが設計意図なので、Step1/Step3の記入済み項目は含まれず
+        # 空リストになる
+        self.assertEqual(zones, [], "考察欄だけを拾うのが設計意図のはず(以前はStep1/3も拾ってしまっていた)")
 
     def test_extracted_zones_can_be_turned_into_rasa_request_bodies(self):
         fixed = stage3_fix(STAGE3_SAMPLE_OUTPUT)["text"]
@@ -233,7 +222,9 @@ class TestFullChainWithoutExternalServices(unittest.TestCase):
         zones = stage4_check.extract_zones(s3["text"])
         bodies = stage4_check.make_bodies(zones)
 
-        self.assertTrue(zones)
+        # STAGE3_SAMPLE_OUTPUT の考察欄は常に空なので(extract_zones修正後は)
+        # Step1/Step3の記入済み項目も拾われず、zonesは空になる
+        self.assertEqual(zones, [])
         self.assertEqual(len(bodies), len(zones))
 
 

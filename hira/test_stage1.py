@@ -141,19 +141,17 @@ def test_empty_input_returns_one_empty_session(text):
     assert r["is_question"] == "no"
 
 
-# ---------- 仕様書どおりの実装で通ってしまう問題文(仕様上の弱点) ----------
-# strict=True: コードを直して弾けるようになると失敗扱いになるので、その時に印を外す。
-def known_bug(text, reason):
-    return pytest.param(text, marks=pytest.mark.xfail(strict=True, reason=reason), id=reason)
-
-
+# ---------- 以前は仕様書どおりの実装で通ってしまっていた問題文 ----------
+# QUESTION_MARKERSに「説明せよ」「答えよ」単独と「問\d+」の正規表現を追加し、
+# has_question_markerがTrueのときは弱いマーカー（区切り線'---'単体・引用記号'> '単体・
+# 日付パターン単体）だけではhas_log_markerをTrueにしないように直した。
 @pytest.mark.parametrize("text", [
-    known_bug("DIETClassifierの役割を説明せよ。", "「説明せよ」がマーカーに無い"),
-    known_bug("Rasaのintentとは何か答えよ。", "「答えよ」単独がマーカーに無い"),
-    known_bug("問5. intentとentityの違いを述べよ。", "問5以降がマーカーに無い"),
-    known_bug("問1. 次の設定の役割を答えよ。\n---", "区切り線だけでログ扱いになる"),
-    known_bug("問2. 2026-11-18の演習で使ったintentを答えよ。", "日付だけでログ扱いになる"),
-    known_bug("> 問3. DIETClassifierの役割を答えよ。", "引用記号だけでログ扱いになる"),
+    "DIETClassifierの役割を説明せよ。",
+    "Rasaのintentとは何か答えよ。",
+    "問5. intentとentityの違いを述べよ。",
+    "問1. 次の設定の役割を答えよ。\n---",
+    "問2. 2026-11-18の演習で使ったintentを答えよ。",
+    "> 問3. DIETClassifierの役割を答えよ。",
 ])
 def test_known_false_negative(text):
     assert main(text)["is_question"] == "yes"

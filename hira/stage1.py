@@ -1,12 +1,17 @@
 import re
 
 QUESTION_MARKERS = [
-    "問1", "問2", "問3", "問4",
     "次の問いに答えよ", "正しい答えを選べ", "空欄を埋めよ",
     "出力を答えよ", "この関数は何を返すか", "次のコードの実行結果",
-    "次の文を日本語に訳せ",
+    "次の文を日本語に訳せ", "説明せよ", "答えよ",
 ]
-LOG_MARKERS = ["$ ", "> ", "User:", "Bot:", "ユーザー:", "ボット:", "===", "---", "実行結果:", "コマンド:"]
+QUESTION_NUMBER_RE = re.compile(r"問\d+")
+# 実際のログにしか出てこない強いマーカー。これらが無ければログとは言い切れない。
+LOG_MARKERS_STRONG = ["$ ", "User:", "Bot:", "ユーザー:", "ボット:", "===", "実行結果:", "コマンド:"]
+# 弱いマーカー（区切り線・引用記号・日付）は単体では弱い根拠で、設問にも出てくる
+# （「問1. ...\n---」「問2. 2026-11-18の演習で...」「> 問3. ...」）ため、
+# has_question_markerがTrueのときはこれらだけでhas_log_markerをTrueにしない。
+LOG_MARKERS_WEAK = ["> ", "---"]
 # 課題の指示文（Classroomの課題文そのもの）に特徴的な見出し・項目。「問1」のような
 # 設問調ではなく、「次の内容を記録します」のような指示の形で書かれていることが多いため、
 # QUESTION_MARKERSとは別に持つ。これらは課題の投稿日・期限など日付を含むことが多く、
@@ -22,8 +27,10 @@ def main(log_text: str) -> dict:
     text = (log_text or "").strip()
 
     looks_like_assignment_doc = any(m in text for m in ASSIGNMENT_DOC_MARKERS)
-    has_log_marker = any(m in text for m in LOG_MARKERS) or bool(re.search(r"\d{4}-\d{2}-\d{2}", text))
-    has_question_marker = any(m in text for m in QUESTION_MARKERS)
+    has_question_marker = any(m in text for m in QUESTION_MARKERS) or bool(QUESTION_NUMBER_RE.search(text))
+    has_strong_log_marker = any(m in text for m in LOG_MARKERS_STRONG)
+    has_weak_log_marker = any(m in text for m in LOG_MARKERS_WEAK) or bool(re.search(r"\d{4}-\d{2}-\d{2}", text))
+    has_log_marker = has_strong_log_marker or (has_weak_log_marker and not has_question_marker)
     ends_like_question = text.rstrip().endswith(("?", "？"))
     looks_like_question = looks_like_assignment_doc or (
         (not has_log_marker) and (has_question_marker or (len(text) < 200 and ends_like_question))
