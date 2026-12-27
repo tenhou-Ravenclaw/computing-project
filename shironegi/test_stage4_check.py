@@ -42,9 +42,16 @@ class ExtractZonesTest(unittest.TestCase):
     def test_blank_template_has_no_zones(self):
         self.assertEqual(extract_zones(BLANK), [])
 
-    def test_label_answer_is_detected(self):
-        md = "## Step 1\n\n- 一番待たされた発話と、その理由:会話1の発話だった。\n"
+    def test_label_answer_is_detected_under_kosatsu_heading(self):
+        md = "## 考察\n\n- 一番待たされた発話と、その理由:会話1の発話だった。\n"
         self.assertEqual(extract_zones(md), ['会話1の発話だった。'])
+
+    def test_label_answer_outside_kosatsu_heading_is_ignored(self):
+        # 考察以外（Step1など）の「- ラベル:答え」は、答えを書いていても拾わない。
+        # 以前はここが拾われてしまい、Step側の記入済み項目のせいで考察欄が空でも
+        # 零件にならないバグがあった（integration/test_pipeline_integration.py 参照）。
+        md = "## Step 1\n\n- 一番待たされた発話と、その理由:会話1の発話だった。\n"
+        self.assertEqual(extract_zones(md), [])
 
     def test_url_colon_is_not_a_label_separator(self):
         md = "## Step 1\n\n- `http://localhost:8090/hours` の値:\n"

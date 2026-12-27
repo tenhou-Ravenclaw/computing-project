@@ -28,11 +28,13 @@ def _label_split(text):
 def extract_zones(md):
     zones = []
     skip = False
+    in_kosatsu = False
     in_ans = False
     for line in md.splitlines():
         s = line.strip()
         if s.startswith('#'):
             skip = s.startswith(('## 基本情報', '## 最後の確認'))
+            in_kosatsu = '考察' in s.lstrip('#').strip()
             in_ans = False
             continue
         if skip:
@@ -50,7 +52,11 @@ def extract_zones(md):
             if s:
                 zones.append(re.sub(r'^- ', '', s))
             continue
-        if s.startswith('- '):
+        # 「- ラベル:答え」形式の箇条書きは、考察セクション配下にあるときだけ拾う。
+        # 考察以外（Step0/1/3/5 のようなデータ入力欄）まで拾うと、未記入の考察欄が
+        # あっても Step 側の記入済み項目のせいで零件にならず、README の「0件なら
+        # Rasa を呼ばない＝未記入」のショートカットが効かなくなる(既知のバグ)。
+        if in_kosatsu and s.startswith('- '):
             ans = _label_split(s[2:])
             if ans:
                 zones.append(ans)
